@@ -2435,6 +2435,21 @@
       }
     },
     {
+      "id": "BYVoid_OpenCC_Issue_1252_tw_keep_leng_longer_words_s2x",
+      "input": "扑棱棱 棱等登 威风棱棱",
+      "expected": {
+        "s2tw": "撲棱棱 棱等登 威風稜稜",
+        "s2twp": "撲棱棱 棱等登 威風稜稜"
+      }
+    },
+    {
+      "id": "BYVoid_OpenCC_Issue_1252_tw_keep_leng_longer_words_t2tw",
+      "input": "撲棱棱 棱等登 威風棱棱",
+      "expected": {
+        "t2tw": "撲棱棱 棱等登 威風稜稜"
+      }
+    },
+    {
       "id": "BYVoid_OpenCC_Issue_1252_plant_leng_x2t",
       "input": "菠稜菜 波稜菜",
       "expected": {

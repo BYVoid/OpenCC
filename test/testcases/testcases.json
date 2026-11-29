@@ -2350,6 +2350,13 @@
       }
     },
     {
+      "id": "BYVoid_OpenCC_Issue_1530_taiwan_zhang_one_way_tw2sp",
+      "input": "帳單 帳戶 帳號 賬單 賬戶 賬號",
+      "expected": {
+        "tw2sp": "帐单 帐户 帐号 账单 账户 账号"
+      }
+    },
+    {
       "id": "BYVoid_OpenCC_Issue_1530_new_candidates_keep_defaults",
       "input": "她扎着马尾，卡里没钱",
       "expected": {

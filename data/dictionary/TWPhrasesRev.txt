@@ -305,6 +305,12 @@ SQL隱碼攻擊	SQL注入 SQL注入攻擊
 布萊茲	布列茲
 帕金森氏症	帕金森病
 帛琉	帕勞
+# BYVoid/OpenCC/issues/1530
+帳單	帳單 賬單
+# BYVoid/OpenCC/issues/1530
+帳戶	帳戶 賬戶
+# BYVoid/OpenCC/issues/1530
+帳號	帳號 賬號
 常駐程式	守護進程
 平行計算	並行計算
 幾內亞比索	幾內亞比紹

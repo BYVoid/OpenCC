@@ -312,6 +312,12 @@ U盤	隨身碟
 布雷頓森林體系	布列敦森林制度
 帕勞	帛琉
 帕金森病	帕金森氏症 巴金森氏症
+# BYVoid/OpenCC/issues/1530
+帳單	帳單
+# BYVoid/OpenCC/issues/1530
+帳戶	帳戶
+# BYVoid/OpenCC/issues/1530
+帳號	帳號
 帶寬	頻寬
 幾內亞比紹	幾內亞比索
 幾率	機率

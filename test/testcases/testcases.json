@@ -2358,6 +2358,28 @@
         "s2twp": "她扎著馬尾，卡里沒錢",
         "s2hk": "她扎着馬尾，卡里沒錢"
       }
+    },
+    {
+      "id": "haokunnan_not_haokun_s2tw",
+      "input": "好困难 好困 我好困难",
+      "expected": {
+        "s2tw": "好困難 好睏 我好困難"
+      }
+    },
+    {
+      "id": "haokunnan_tw2s",
+      "input": "好困難 好睏",
+      "expected": {
+        "tw2s": "好困难 好困"
+      }
+    },
+    {
+      "id": "haokunhuo_not_haokun",
+      "input": "好困惑 好困 我好困惑",
+      "expected": {
+        "s2t": "好困惑 好睏 我好困惑",
+        "s2tw": "好困惑 好睏 我好困惑"
+      }
     }
   ]
 }

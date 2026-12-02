@@ -2477,6 +2477,20 @@
         "s2hk": "子丑寅卯 乙丑 丁丑 己丑 辛丑 癸丑 他很醜 醜聞",
         "s2hkp": "子丑寅卯 乙丑 丁丑 己丑 辛丑 癸丑 他很醜 醜聞"
       }
+    },
+    {
+      "id": "BYVoid_OpenCC_s2twp_keep_yunsuanzi",
+      "input": "位元運算子 比较运算子与算子 运算符 操作符 运算子 操作数",
+      "expected": {
+        "s2twp": "位元運算子 比較運算子與運算子 運算子 運算子 運算子 運算元"
+      }
+    },
+    {
+      "id": "BYVoid_OpenCC_tw2sp_yunsuanzi_yunsuanyuan",
+      "input": "運算子 運算元",
+      "expected": {
+        "tw2sp": "操作符 操作数"
+      }
     }
   ]
 }

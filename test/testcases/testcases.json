@@ -2458,6 +2458,41 @@
       }
     },
     {
+      "id": "BYVoid_OpenCC_Issue_587_wanfa",
+      "input": "挽发 绾发",
+      "expected": {
+        "s2t": "挽髮 綰髮",
+        "s2tw": "挽髮 綰髮",
+        "s2twp": "挽髮 綰髮",
+        "s2hk": "挽髮 綰髮"
+      }
+    },
+    {
+      "id": "BYVoid_OpenCC_Issue_591_earthly_branch_chou",
+      "input": "子丑寅卯 乙丑 丁丑 己丑 辛丑 癸丑 他很丑 丑闻",
+      "expected": {
+        "s2t": "子丑寅卯 乙丑 丁丑 己丑 辛丑 癸丑 他很醜 醜聞",
+        "s2tw": "子丑寅卯 乙丑 丁丑 己丑 辛丑 癸丑 他很醜 醜聞",
+        "s2twp": "子丑寅卯 乙丑 丁丑 己丑 辛丑 癸丑 他很醜 醜聞",
+        "s2hk": "子丑寅卯 乙丑 丁丑 己丑 辛丑 癸丑 他很醜 醜聞",
+        "s2hkp": "子丑寅卯 乙丑 丁丑 己丑 辛丑 癸丑 他很醜 醜聞"
+      }
+    },
+    {
+      "id": "BYVoid_OpenCC_s2twp_keep_yunsuanzi",
+      "input": "位元運算子 比较运算子与算子 运算符 操作符 运算子 操作数",
+      "expected": {
+        "s2twp": "位元運算子 比較運算子與運算子 運算子 運算子 運算子 運算元"
+      }
+    },
+    {
+      "id": "BYVoid_OpenCC_tw2sp_yunsuanzi_yunsuanyuan",
+      "input": "運算子 運算元",
+      "expected": {
+        "tw2sp": "操作符 操作数"
+      }
+    },
+    {
       "id": "BYVoid_OpenCC_Issue_1529_weapon_pao",
       "input": "火炮 炮弹 炮兵 炮火 炮击 炮轰 炮舰 礼炮 迫击炮 高射炮 加农炮 榴弹炮 电磁炮 反坦克炮 曲射炮",
       "expected": {

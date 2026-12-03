@@ -2491,6 +2491,13 @@
       "expected": {
         "tw2sp": "操作符 操作数"
       }
+    },
+    {
+      "id": "BYVoid_OpenCC_s2twp_no_doubled_chars_after_shorter_tw_phrase",
+      "input": "用户名称 真实模式 脑梗塞 用户名 实模式 脑梗",
+      "expected": {
+        "s2twp": "使用者名稱 真實模式 腦梗塞 使用者名稱 真實模式 腦梗塞"
+      }
     }
   ]
 }

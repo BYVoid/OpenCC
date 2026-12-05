@@ -2493,6 +2493,13 @@
       }
     },
     {
+      "id": "BYVoid_OpenCC_s2twp_no_doubled_chars_after_shorter_tw_phrase",
+      "input": "用户名称 真实模式 脑梗塞 用户名 实模式 脑梗",
+      "expected": {
+        "s2twp": "使用者名稱 真實模式 腦梗塞 使用者名稱 真實模式 腦梗塞"
+      }
+    },
+    {
       "id": "BYVoid_OpenCC_Issue_1539_hk_shenme_s2x",
       "input": "什么 为什么 干什么 没什么 什锦 这是什么东西？",
       "expected": {

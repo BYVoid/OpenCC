@@ -1,0 +1,44 @@
+#compdef opencc
+#
+# zsh completion for opencc, the Open Chinese Convert command line tool.
+#
+# Install as "_opencc" in a directory on $fpath (for example
+# /usr/share/zsh/site-functions), then run compinit.
+
+local curcontext="$curcontext" state line ret=1
+typeset -A opt_args
+local -a configs
+# Built-in configurations (data/config/*.json).
+configs=(
+  hk2s.json hk2sp.json hk2t.json jp2t.json s2hk.json s2hkp.json s2seal.json
+  s2t.json s2tw.json s2twp.json seal2t.json t2hk.json t2jp.json t2s.json
+  t2seal.json t2tw.json tw2s.json tw2sp.json tw2t.json
+)
+
+_arguments -C \
+  '(-c --config)'{-c,--config}'[configuration file]:configuration:->config' \
+  '(-i --input)'{-i,--input}'[read original text from file]:input file:_files' \
+  '(-o --output)'{-o,--output}'[write converted text to file]:output file:_files' \
+  '--noflush[disable flush for every line]:disable flush:(0 1)' \
+  '--in-place[allow overwriting the input file]' \
+  '*--path[additional path to locate config and dictionary files]:directory:_files -/' \
+  '--measured_result[write measured timing results as JSON to file]:result file:_files' \
+  '(--inspect --ambiguities)--segmentation[output segmentation result as JSON]' \
+  '(--segmentation --ambiguities)--inspect[output full inspection result as JSON]' \
+  '(--segmentation --inspect)--ambiguities[stream JSONL records marking ambiguous spans]' \
+  '--include-tofu-risk-dictionaries[include dictionaries that may output missing-glyph characters]' \
+  '--resource-zip=[load config and dictionary files from a resource zip]:resource zip:_files' \
+  '(- *)'{-h,--help}'[display usage information and exit]' \
+  '(- *)--version[display version information and exit]' \
+  && ret=0
+
+case $state in
+  config)
+    _alternative \
+      "configs:built-in configuration:(${configs})" \
+      'files:configuration file:_files' \
+      && ret=0
+    ;;
+esac
+
+return ret

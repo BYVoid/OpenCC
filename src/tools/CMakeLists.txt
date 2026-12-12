@@ -67,4 +67,20 @@ install(
   # the BUNDLE destination instead of RUNTIME.
   BUNDLE DESTINATION bin
 )
+
+if(OPENCC_INSTALL_SHELL_COMPLETIONS)
+  install(
+    FILES completion/opencc.bash
+    DESTINATION ${DIR_SHARE}/bash-completion/completions
+    RENAME opencc
+  )
+  install(
+    FILES completion/_opencc
+    DESTINATION ${DIR_SHARE}/zsh/site-functions
+  )
+  install(
+    FILES completion/opencc.fish
+    DESTINATION ${DIR_SHARE}/fish/vendor_completions.d
+  )
+endif()
 endif()

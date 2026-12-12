@@ -225,6 +225,20 @@ only, plus `--include-tofu-risk-dictionaries`; the Python CLI also supports
 * `opencc --help`
 * `opencc_dict --help`
 
+#### Shell Completion
+
+Completion scripts for the native `opencc` CLI are in
+[`src/tools/completion/`](src/tools/completion/) for bash (`opencc.bash`), zsh
+(`_opencc`) and fish (`opencc.fish`). They complete options, built-in
+configuration names for `-c`/`--config`, and file names. Except on Windows,
+CMake installs them by default to `share/bash-completion/completions/opencc`,
+`share/zsh/site-functions/_opencc` and
+`share/fish/vendor_completions.d/opencc.fish` under the install prefix; pass
+`-DOPENCC_INSTALL_SHELL_COMPLETIONS=OFF` to skip them, or `=ON` to install
+them on Windows. Without installing,
+`source src/tools/completion/opencc.bash` enables bash completion in the
+current shell.
+
 #### Segmentation and Inspection Modes
 
 OpenCC CLI supports two diagnostic modes that output JSON instead of converted text:

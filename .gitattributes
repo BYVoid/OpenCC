@@ -1,1 +1,3 @@
 packaging/ export-ignore
+# Shell completion scripts must keep LF line endings to be sourced by shells.
+src/tools/completion/* text eol=lf

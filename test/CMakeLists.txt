@@ -43,4 +43,13 @@ if (ENABLE_GTEST)
       add_dependencies(${UNITTEST} copy_gtest_to_test copy_gtest_main_to_test)
     endif()
   endforeach(UNITTEST)
+
+  # Checks that the shell completion scripts list every opencc option.
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  add_test(
+    NAME ShellCompletionTest
+    COMMAND ${Python3_EXECUTABLE}
+      ${CMAKE_CURRENT_SOURCE_DIR}/shell_completion_test.py
+      ${PROJECT_SOURCE_DIR}
+  )
 endif()

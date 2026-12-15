@@ -39,12 +39,15 @@
 溼	濕
 潙	溈
 潨	潀
+炮	炮 砲
 # @reverse-prefer: 煙
 煙	煙
 熅	煴
 爲	為
 癡	痴
 皁	皂
+# @reverse-prefer: 砲
+砲	砲
 祕	秘
 稅	税
 竈	灶

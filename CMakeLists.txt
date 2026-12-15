@@ -50,6 +50,12 @@ option(OPENCC_ENABLE_INSTALL "Generate install targets" ${_OPENCC_DEFAULT_ENABLE
 option(ENABLE_GTEST "Build all tests." OFF)
 option(ENABLE_BENCHMARK "Build benchmark tests." OFF)
 option(OPENCC_BUILD_TOOLS "Build OpenCC command-line tools" ON)
+if(WIN32)
+  set(_OPENCC_DEFAULT_INSTALL_SHELL_COMPLETIONS OFF)
+else()
+  set(_OPENCC_DEFAULT_INSTALL_SHELL_COMPLETIONS ON)
+endif()
+option(OPENCC_INSTALL_SHELL_COMPLETIONS "Install bash, zsh and fish completion scripts for the opencc command" ${_OPENCC_DEFAULT_INSTALL_SHELL_COMPLETIONS})
 
 # Host-built tool executables used to generate the dictionaries when the
 # host cannot execute the just-built target tools (cross compiling without

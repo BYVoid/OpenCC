@@ -113,6 +113,7 @@ def build_libopencc(output_path):
         '-DENABLE_BENCHMARK:BOOL=OFF',
         '-DBUILD_OPENCC_JIEBA_PLUGIN:BOOL=OFF',
         '-DBUILD_PYTHON:BOOL=ON',
+        '-DOPENCC_INSTALL_SHELL_COMPLETIONS:BOOL=OFF',
         '-DCMAKE_BUILD_TYPE=Release',
         '-DCMAKE_INSTALL_PREFIX={}'.format(output_path),
         '-DCMAKE_LIBRARY_OUTPUT_DIRECTORY={}'.format(output_path),

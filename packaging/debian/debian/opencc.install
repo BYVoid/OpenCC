@@ -1,1 +1,4 @@
 usr/bin/*
+usr/share/bash-completion/completions/opencc
+usr/share/fish/vendor_completions.d/opencc.fish
+usr/share/zsh/site-functions/_opencc

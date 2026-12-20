@@ -2576,6 +2576,13 @@
       "expected": {
         "tw2sp": "现实模式 写实模式 用户名单 用户名下 实模式 用户名"
       }
+    },
+    {
+      "id": "BYVoid_OpenCC_s2twp_no_doubled_chars_after_shorter_tw_phrase_2",
+      "input": "最优化 全局性 局部性 连接线 蹦极跳 索马里亚 优化 全局 局部 连接 蹦极 索马里",
+      "expected": {
+        "s2twp": "最佳化 全域性 區域性 連接線 高空彈跳 索馬利亞 最佳化 全域性 區域性 連線 高空彈跳 索馬利亞"
+      }
     }
   ]
 }

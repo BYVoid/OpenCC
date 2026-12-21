@@ -2583,6 +2583,34 @@
       "expected": {
         "s2twp": "最佳化 全域性 區域性 連接線 高空彈跳 最佳化 全域性 區域性 連線 高空彈跳 索馬利亞 區域性效能 全域性效能 連線執行緒 索馬利亞亞丁灣"
       }
+    },
+    {
+      "id": "BYVoid_OpenCC_Issue_1313_fabu_not_shichu_s2twp",
+      "input": "发布新闻稿 发布法律 新闻发布会 发布会 发布台风警报",
+      "expected": {
+        "s2twp": "發佈新聞稿 發佈法律 新聞發佈會 發佈會 發佈颱風警報"
+      }
+    },
+    {
+      "id": "BYVoid_OpenCC_Issue_1313_fabu_tw2sp",
+      "input": "發佈新聞稿 釋出新版本",
+      "expected": {
+        "tw2sp": "发布新闻稿 发布新版本"
+      }
+    },
+    {
+      "id": "BYVoid_OpenCC_Issue_1313_archive_dang_an_tw2sp",
+      "input": "歷史檔案 人事檔案 病歷檔案 檔案館 歷史檔案館 開啟檔案 檔名",
+      "expected": {
+        "tw2sp": "历史档案 人事档案 病历档案 档案馆 历史档案馆 打开文件 文件名"
+      }
+    },
+    {
+      "id": "BYVoid_OpenCC_Issue_1313_archive_dang_an_s2twp",
+      "input": "历史档案 人事档案 病历档案 档案馆 打开文件 文件名",
+      "expected": {
+        "s2twp": "歷史檔案 人事檔案 病歷檔案 檔案館 開啟檔案 檔名"
+      }
     }
   ]
 }

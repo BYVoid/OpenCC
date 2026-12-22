@@ -2578,6 +2578,13 @@
       }
     },
     {
+      "id": "BYVoid_OpenCC_s2t_phrase_must_not_cross_word_boundary",
+      "input": "陕西历史博物馆 重大斗争 观看表演 考试制度 直面人生 双汇集团 关联系统 关联系数 审查核准 分配制度 历史 斗争 表演 系统 制度 审查",
+      "expected": {
+        "s2t": "陝西歷史博物館 重大鬥爭 觀看表演 考試制度 直面人生 雙匯集團 關聯系統 關聯係數 審查覈准 分配制度 歷史 鬥爭 表演 系統 制度 審查"
+      }
+    },
+    {
       "id": "BYVoid_OpenCC_s2twp_no_doubled_chars_after_shorter_tw_phrase_2",
       "input": "最优化 全局性 局部性 连接线 蹦极跳 优化 全局 局部 连接 蹦极 索马里 局部性能 全局性能 连接线程 索马里亚丁湾",
       "expected": {

@@ -3,7 +3,7 @@ set -e
 
 python -m pip install --upgrade pip cibuildwheel twine
 
-export CIBW_BUILD="cp310-* cp311-* cp312-* cp313-* cp314-*"
+export CIBW_BUILD="cp310-* cp311-* cp312-* cp313-* cp314-* cp315-*"
 export CIBW_ENVIRONMENT="VERSION=\"${VERSION}\""
 export CIBW_TEST_REQUIRES="pytest"
 export CIBW_TEST_COMMAND="pytest {project}/python/tests"

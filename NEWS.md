@@ -18,6 +18,7 @@
 * **交叉編譯**：
     * 新增 `OPENCC_BUILD_TOOLS` 與 `OPENCC_BUILD_DATA` 選項（加 `OPENCC_` 前綴以免 FetchContent／`add_subdirectory` 場景繼承父專案的同名快取值），修復交叉編譯到宿主無法執行的目標架構（iOS、Android、Windows ARM64 等）時，因建置期執行剛編譯出的 `opencc_dict`／`opencc` 而必然失敗的問題（[#615](https://github.com/BYVoid/OpenCC/issues/615)）。宿主無法執行目標工具且未提供宿主工具時，`OPENCC_BUILD_DATA` 自動預設為 OFF 並輸出警告，僅產出程式庫與工具，且不安裝任何字典與配置 JSON——包括指向缺失字典的 jieba 配置（`*_jieba.json`）；此自動預設值不寫入 cache，之後補傳宿主工具重新配置即恢復生成，明確設為 OFF 而又提供宿主工具時則另行警告。宿主可執行目標二進位的組態（如 x64 Windows 宿主建置 x86，含 Visual Studio `-A` 平台）維持生成字典；依賴 Rosetta 2 等模擬的組態可明確設定 `-DOPENCC_BUILD_DATA=ON`；設定 `CMAKE_CROSSCOMPILING_EMULATOR`（如 qemu）時 data 不自動關閉，建置期工具呼叫（含 `--opencc` 參數）自動冠上模擬器前綴。`ENABLE_GTEST` 現於 `OPENCC_BUILD_TOOLS` 或 `OPENCC_BUILD_DATA` 關閉時明確報錯（轉換測試需執行 opencc 並載入字典）。
     * 新增 `OPENCC_DICT_EXECUTABLE`／`OPENCC_CLI_EXECUTABLE` 快取變數，指向預先為宿主架構建置的工具（須與本次建置出自同一份 OpenCC 源碼版本，配置時以 `opencc_dict --help` 探測可執行性）；交叉編譯時提供這兩個路徑即可照常生成並安裝完整字典與 jieba 合併詞典（字典屬架構無關資料，宿主生成與目標生成內容一致）。非 Windows 宿主上，安裝在非預設前綴的宿主工具以 `LD_LIBRARY_PATH`／`DYLD_LIBRARY_PATH` 包裹執行以找到同安裝前綴的 libopencc，data/ 與 jieba 插件共用同一包裹輔助函式。可執行性判斷與 jieba 插件既有的 `OPENCC_CAN_RUN_CPPJIEBA_DICT` 機制共用，上提至 `cmake/OpenCCRunnability.cmake`。
+* **Python**：新增 Python 3.15 支援，PyPI 發佈與 CI 測試矩陣均加入 CPython 3.15；CI 使用的 cibuildwheel 由 3.2.1 更新到 4.4.0（3.2.1 尚不支援 3.15）。Python 3.10 已於 2026 年 10 月終止維護，本版仍繼續支援並提供 wheel，但計劃在未來版本中移除，建議使用者儘早升級到 3.11 或更新版本。
 
 ## Version 1.4.2
 

@@ -2585,6 +2585,13 @@
       }
     },
     {
+      "id": "BYVoid_OpenCC_s2twp_tw_phrase_must_not_cross_word_boundary",
+      "input": "社交互动 电视频道 卫视频道 影视频道 频带宽度 数据报表 交互 视频 带宽 字节 数据 视频带宽度不足 音频带宽度",
+      "expected": {
+        "s2twp": "社交互動 電視頻道 衛視頻道 影視頻道 頻帶寬度 資料報表 互動 影片 頻寬 位元組 資料 影片頻寬度不足 音訊頻寬度"
+      }
+    },
+    {
       "id": "BYVoid_OpenCC_Issue_1313_fabu_not_shichu_s2twp",
       "input": "发布新闻稿 发布法律 新闻发布会 发布会 发布台风警报",
       "expected": {

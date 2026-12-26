@@ -474,7 +474,8 @@ TEST_F(CommandLineConvertTest, AmbiguitiesEmitsDefineOnFirstUseRecords) {
     // 文丑 (STPhrases 文丑 -> 文丑 文醜) appears twice so the second
     // reference must reuse the first definition; 头发/干燥 are single-value
     // phrase conversions and must not be flagged.
-    ofs << "文丑与文丑相争，头发干燥";
+    ofs << "文丑与文丑相争，头发干燥\n"
+           "刮去、刮走、刮去、刮走";
   }
 
   ASSERT_EQ(0, system(TestCommand("s2t", inputFile, convertFile).c_str()));
@@ -527,14 +528,14 @@ TEST_F(CommandLineConvertTest, AmbiguitiesEmitsDefineOnFirstUseRecords) {
   EXPECT_TRUE(sawEnd);
   // Interleaved records reconstruct exactly the plain conversion output.
   EXPECT_EQ(GetFileContents(convertFile), reconstructed);
-  // 文丑 appears twice in the input: dedup means exactly one def, and both
-  // occurrences reference it.  Invariant-style, so unrelated dictionary
-  // updates cannot break this test.
-  ASSERT_EQ(1, std::count(defs.begin(), defs.end(), "文丑"));
-  const uint64_t wenchouIndex = static_cast<uint64_t>(
-      std::find(defs.begin(), defs.end(), "文丑") - defs.begin());
-  EXPECT_GE(std::count(ambIndexes.begin(), ambIndexes.end(), wenchouIndex),
-            2);
+  // Each repeated phrase must reuse its own definition, even when interleaved.
+  for (const char* phrase : {"文丑", "刮去", "刮走"}) {
+    ASSERT_EQ(1, std::count(defs.begin(), defs.end(), phrase)) << phrase;
+    const uint64_t index = static_cast<uint64_t>(
+        std::find(defs.begin(), defs.end(), phrase) - defs.begin());
+    EXPECT_EQ(2, std::count(ambIndexes.begin(), ambIndexes.end(), index))
+        << phrase;
+  }
 }
 
 TEST_F(CommandLineConvertTest, AmbiguitiesCoversMultiStageChain) {

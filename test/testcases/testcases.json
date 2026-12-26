@@ -2298,6 +2298,17 @@
       }
     },
     {
+      "id": "BYVoid_OpenCC_Issue_1523_shuhu_huihui",
+      "input": "术忽回回",
+      "expected": {
+        "s2t": "朮忽回回",
+        "s2tw": "朮忽回回",
+        "s2twp": "朮忽回回",
+        "s2hk": "朮忽回回",
+        "s2hkp": "朮忽回回"
+      }
+    },
+    {
       "id": "BYVoid_OpenCC_Issue_1523_unlisted_shu_word_boundaries",
       "input": "这种秘术忽然失效了。雕版术忽然失传了。缝合术忽然中断。消融术忽然中止。",
       "expected": {

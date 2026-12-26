@@ -2636,6 +2636,13 @@
       "expected": {
         "s2twp": "歷史檔案 人事檔案 病歷檔案 檔案館 開啟檔案 檔名"
       }
+    },
+    {
+      "id": "BYVoid_OpenCC_s2twp_tw_phrase_must_not_cross_word_boundary_2",
+      "input": "高清晰 高清晰度 超高清晰度 提高清晰度 高清视频 从内存取数据 内存取决于",
+      "expected": {
+        "s2twp": "高清晰 高清晰度 超高清晰度 提高清晰度 高畫質影片 從記憶體取資料 記憶體取決於"
+      }
     }
   ]
 }

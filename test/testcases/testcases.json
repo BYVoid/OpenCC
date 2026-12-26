@@ -2298,6 +2298,17 @@
       }
     },
     {
+      "id": "BYVoid_OpenCC_Issue_1523_shuhu_huihui",
+      "input": "术忽回回",
+      "expected": {
+        "s2t": "朮忽回回",
+        "s2tw": "朮忽回回",
+        "s2twp": "朮忽回回",
+        "s2hk": "朮忽回回",
+        "s2hkp": "朮忽回回"
+      }
+    },
+    {
       "id": "BYVoid_OpenCC_Issue_1523_unlisted_shu_word_boundaries",
       "input": "这种秘术忽然失效了。雕版术忽然失传了。缝合术忽然中断。消融术忽然中止。",
       "expected": {
@@ -2607,6 +2618,34 @@
       "input": "社交互动 电视频道 卫视频道 影视频道 频带宽度 数据报表 交互 视频 带宽 字节 数据 视频带宽度不足 音频带宽度",
       "expected": {
         "s2twp": "社交互動 電視頻道 衛視頻道 影視頻道 頻帶寬度 資料報表 互動 影片 頻寬 位元組 資料 影片頻寬度不足 音訊頻寬度"
+      }
+    },
+    {
+      "id": "BYVoid_OpenCC_Issue_1313_fabu_not_shichu_s2twp",
+      "input": "发布新闻稿 发布法律 新闻发布会 发布会 发布台风警报",
+      "expected": {
+        "s2twp": "發佈新聞稿 發佈法律 新聞發佈會 發佈會 發佈颱風警報"
+      }
+    },
+    {
+      "id": "BYVoid_OpenCC_Issue_1313_fabu_tw2sp",
+      "input": "發佈新聞稿 釋出新版本",
+      "expected": {
+        "tw2sp": "发布新闻稿 发布新版本"
+      }
+    },
+    {
+      "id": "BYVoid_OpenCC_Issue_1313_archive_dang_an_tw2sp",
+      "input": "歷史檔案 人事檔案 病歷檔案 檔案館 歷史檔案館 開啟檔案 檔名",
+      "expected": {
+        "tw2sp": "历史档案 人事档案 病历档案 档案馆 历史档案馆 打开文件 文件名"
+      }
+    },
+    {
+      "id": "BYVoid_OpenCC_Issue_1313_archive_dang_an_s2twp",
+      "input": "历史档案 人事档案 病历档案 档案馆 打开文件 文件名",
+      "expected": {
+        "s2twp": "歷史檔案 人事檔案 病歷檔案 檔案館 開啟檔案 檔名"
       }
     }
   ]

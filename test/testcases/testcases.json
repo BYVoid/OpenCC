@@ -2582,6 +2582,27 @@
       }
     },
     {
+      "id": "BYVoid_OpenCC_s2t_phrase_must_not_cross_word_boundary_2",
+      "input": "不复制 下一游标 复制 游标",
+      "expected": {
+        "s2t": "不複製 下一游標 複製 游標"
+      }
+    },
+    {
+      "id": "BYVoid_OpenCC_s2twp_default_sync_and_language_country_code",
+      "input": "默认同步 语言代码 国家代码 默认 代码 源代码",
+      "expected": {
+        "s2twp": "預設同步 語言代碼 國家代碼 預設 程式碼 原始碼"
+      }
+    },
+    {
+      "id": "BYVoid_OpenCC_tw2sp_language_country_code",
+      "input": "語言代碼 國家代碼",
+      "expected": {
+        "tw2sp": "语言代码 国家代码"
+      }
+    },
+    {
       "id": "BYVoid_OpenCC_tw2sp_shorter_tw_phrase_inside_longer_word",
       "input": "現實模式 寫實模式 使用者名單 使用者名下 真實模式 使用者名稱",
       "expected": {

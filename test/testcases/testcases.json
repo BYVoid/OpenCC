@@ -2378,6 +2378,17 @@
       }
     },
     {
+      "id": "BYVoid_OpenCC_Issue_949_gua_phrase_defaults",
+      "input": "刮去 刮走",
+      "expected": {
+        "s2t": "颳去 颳走",
+        "s2tw": "颳去 颳走",
+        "s2twp": "颳去 颳走",
+        "s2hk": "颳去 颳走",
+        "s2hkp": "颳去 颳走"
+      }
+    },
+    {
       "id": "haokunnan_not_haokun_s2tw",
       "input": "好困难 好困 我好困难",
       "expected": {

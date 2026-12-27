@@ -849,6 +849,28 @@ TEST_F(CommandLineConvertTest, ConvertsInPlaceWithDifferentPathSpellings) {
   EXPECT_EQ("開放中文轉換", GetFileContents(file));
 }
 
+#ifdef __linux__
+TEST_F(CommandLineConvertTest, InPlaceWriteFailureKeepsOriginal) {
+  const std::string file = InputFile("in-place-write-error");
+  // Fail writes only in the child process. Ignore SIGXFSZ so stdio reports
+  // the error to the converter instead of the kernel terminating it.
+  const std::string command = "trap '' XFSZ && ulimit -f 0 && " +
+                              TestCommand("s2t", file, file, "", "--in-place");
+
+  // A short write can fail only at fclose, a larger one during conversion.
+  for (const size_t padding : {0, 16384}) {
+    SCOPED_TRACE(padding);
+    const std::string original = "开放中文转换" + std::string(padding, 'a');
+    {
+      std::ofstream out(file, std::ios::binary);
+      ASSERT_TRUE(out << original);
+    }
+    EXPECT_NE(0, RunCommand(command));
+    EXPECT_EQ(original, GetFileContents(file));
+  }
+}
+#endif
+
 #ifndef _WIN32
 TEST_F(CommandLineConvertTest, InPlaceConversionPreservesFileMode) {
   const fs::path unicodeDir =

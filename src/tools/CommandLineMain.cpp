@@ -251,6 +251,16 @@ FILE* GetOutputStream() {
   }
 }
 
+void CloseOutputStream(FILE* fout) {
+  // An earlier write can fail even if fclose succeeds. Conversely, buffered
+  // output may first fail at close. Check both before replacing the input.
+  const bool writeError = ferror(fout) != 0;
+  if (fclose(fout) != 0 || writeError) {
+    throw FileNotWritable(outputFileName.IsNull() ? "stdout"
+                                                 : outputFileName.Get());
+  }
+}
+
 void PrintInteractiveStdinHint() {
 #ifdef _WIN32
   if (_isatty(_fileno(stdin))) {
@@ -647,7 +657,7 @@ void ConvertLineByLine() {
     measurement.writeMs += DurationToMilliseconds(
         std::chrono::steady_clock::now() - writeStart);
   }
-  fclose(fout);
+  CloseOutputStream(fout);
 }
 
 void ConvertFileStreams(FILE* fin, FILE* fout) {
@@ -693,7 +703,7 @@ void ConvertFileStreams(FILE* fin, FILE* fout) {
   }
 
   fclose(fin);
-  fclose(fout);
+  CloseOutputStream(fout);
 }
 
 void ConvertFile(std::string fileName) {
@@ -758,7 +768,7 @@ void ConvertStdin() {
   } else {
     ConvertStream(stdin, fout);
   }
-  fclose(fout);
+  CloseOutputStream(fout);
 }
 
 namespace opencc {

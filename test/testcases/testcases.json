@@ -2201,6 +2201,20 @@
       }
     },
     {
+      "id": "BYVoid_OpenCC_Issue_1313_metro_s2twp",
+      "input": "地铁运行 地铁运行图 地铁运行时间 北京地铁运行 耽误列车正常运行 列车正常运行时间 地铁运输 地铁执行任务 正常运行 运行时间",
+      "expected": {
+        "s2twp": "地鐵運行 地鐵運行圖 地鐵運行時間 北京地鐵運行 耽誤列車正常運行 列車正常運行時間 地鐵運輸 地鐵執行任務 正常執行 執行時間"
+      }
+    },
+    {
+      "id": "BYVoid_OpenCC_Issue_1313_metro_tw2sp",
+      "input": "地鐵運行圖 地鐵運行時間 列車正常運行 地鐵執行任務",
+      "expected": {
+        "tw2sp": "地铁运行图 地铁运行时间 列车正常运行 地铁执行任务"
+      }
+    },
+    {
       "id": "BYVoid_OpenCC_Issue_1313_gaoji_not_generic_s2twp",
       "input": "高级中学 高级餐厅 高级住宅 高级会员 高级设置 高级选项 高级语言 高级搜索",
       "expected": {

@@ -312,6 +312,10 @@ JiebaSegmentation::JiebaSegmentation(const std::string& dictPath,
                     stopWordsPath.empty()
                         ? ResolveAuxPath(dictPath, modelPath, "stop_words.utf8")
                         : stopWordsPath)) {
+  // Keep punctuation out of the HMM so an unseen mark cannot disrupt
+  // segmentation of the words that follow it.
+  jieba_->ResetSeparators(std::string(cppjieba::SPECIAL_SEPARATORS) +
+                          "、：；！？「」『』（）【】〔〕《》〈〉“”‘’…—～％");
 }
 
 JiebaSegmentation::~JiebaSegmentation() = default;

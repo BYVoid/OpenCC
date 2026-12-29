@@ -2682,6 +2682,20 @@
       "expected": {
         "tw2sp": "全局变量 区域变量 全局变量 局部变量 变量 区域"
       }
+    },
+    {
+      "id": "BYVoid_OpenCC_s2hkp_sms",
+      "input": "短信 短信验证码 发短信 收发短信 短信息",
+      "expected": {
+        "s2hkp": "短訊 短訊驗證碼 發短訊 收發短訊 短訊息"
+      }
+    },
+    {
+      "id": "BYVoid_OpenCC_hk2sp_sms",
+      "input": "短訊 短訊驗證碼 發短訊 收發短訊 短訊息",
+      "expected": {
+        "hk2sp": "短信 短信验证码 发短信 收发短信 短信息"
+      }
     }
   ]
 }

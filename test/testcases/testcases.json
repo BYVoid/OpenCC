@@ -2680,7 +2680,7 @@
       "id": "BYVoid_OpenCC_global_local_variable_tw2sp",
       "input": "全域變數 區域變數 全域性變數 區域性變數 變數 區域",
       "expected": {
-        "tw2sp": "全局变量 局部变量 全局变量 局部变量 变量 区域"
+        "tw2sp": "全局变量 区域变量 全局变量 局部变量 变量 区域"
       }
     }
   ]

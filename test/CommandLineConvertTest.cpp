@@ -393,6 +393,35 @@ TEST_F(CommandLineConvertTest, ConvertFromJson) {
   }
 }
 
+TEST_F(CommandLineConvertTest, OnlyBuiltInConfigNamesMayOmitJsonSuffix) {
+  const std::string inputFile = InputFile("config_name");
+  const std::string outputFile = OutputFile("config_name");
+  const std::string directory = OutputDirectory() + "config_name";
+  std::ofstream(inputFile, std::ios::binary) << "鼠标";
+  fs::create_directories(directory);
+  for (const char* name : {"/s2t.json", "/custom.json"}) {
+    std::ofstream(directory + name, std::ios::binary)
+        << R"({"name": "Test", "conversion_chain": [{"dict": )"
+        << R"({"type": "inline", "entries": {"鼠标": "converted"}}}]})";
+  }
+  // The working directory comes first, so an installed OpenCC is not used.
+  ASSERT_EQ(0, portable_chdir(directory.c_str()));
+  const auto run = [&](const std::string& config) {
+    std::string cmd = QuotePath(OpenccCommand()) + " -i " +
+                      QuotePath(inputFile) + " -o " + QuotePath(outputFile) +
+                      " -c " + config;
+#ifdef _WIN32
+    cmd = "\"" + cmd + "\"";
+#endif
+    return RunCommand(cmd);
+  };
+
+  ASSERT_EQ(0, run("s2t"));
+  EXPECT_EQ("converted", GetFileContents(outputFile));
+  EXPECT_NE(0, run("custom"));
+  EXPECT_EQ(0, run("custom.json"));
+}
+
 TEST_F(CommandLineConvertTest, SkipsTofuRiskDictionariesByDefault) {
   const std::string inputFile = InputFile("tofu_risk_default");
   const std::string outputFile = OutputFile("tofu_risk_default");

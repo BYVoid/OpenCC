@@ -225,6 +225,9 @@ only, plus `--include-tofu-risk-dictionaries`; the Python CLI also supports
 * `opencc --help`
 * `opencc_dict --help`
 
+All three CLIs accept built-in configuration names without the `.json` suffix,
+such as `opencc -c s2t`. Write the file names of custom configurations in full.
+
 #### Shell Completion
 
 Completion scripts for the native `opencc` CLI are in

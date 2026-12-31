@@ -119,6 +119,13 @@ class ShellCompletionTest(unittest.TestCase):
             self.assertIn(expected, self.short_flags)
         self.assertIn("s2t.json", self.configs)
 
+    def test_cli_lists_all_builtin_config_stems(self):
+        stems = re.search(r"kBuiltInConfigStems\[\] = \{(.*?)\};",
+                          read(COMMAND_LINE_MAIN), re.DOTALL)
+        self.assertIsNotNone(stems)
+        self.assertEqual(self.configs, sorted(
+            stem + ".json" for stem in re.findall(r'"(\w+)"', stems.group(1))))
+
     def check_completion(self, path, long_flags, short_flags):
         text = read(path)
         self.assertEqual(

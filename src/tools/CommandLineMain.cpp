@@ -104,6 +104,32 @@ public:
   }
 };
 
+// Built-in configurations (data/config/*.json) without the ".json" suffix.
+// test/shell_completion_test.py keeps this list in sync with data/config.
+constexpr std::string_view kBuiltInConfigStems[] = {
+    "hk2s",   "hk2sp", "hk2t",  "jp2t",   "s2hk", "s2hkp", "s2seal",
+    "s2t",    "s2tw",  "s2twp", "seal2t", "t2hk", "t2jp",  "t2s",
+    "t2seal", "t2tw",  "tw2s",  "tw2sp",  "tw2t",
+};
+
+// Appends ".json" to the name of a built-in configuration, or of its "_jieba"
+// variant from the plugin, so that "s2t" means the same as "s2t.json". Any
+// other name or path is returned unchanged.
+std::string NormalizeConfigName(const std::string& name) {
+  constexpr std::string_view kJiebaSuffix = "_jieba";
+  std::string_view stem = name;
+  if (stem.size() > kJiebaSuffix.size() &&
+      stem.substr(stem.size() - kJiebaSuffix.size()) == kJiebaSuffix) {
+    stem.remove_suffix(kJiebaSuffix.size());
+  }
+  for (const std::string_view builtIn : kBuiltInConfigStems) {
+    if (stem == builtIn) {
+      return name + ".json";
+    }
+  }
+  return name;
+}
+
 Optional<std::string> inputFileName = Optional<std::string>::Null();
 Optional<std::string> outputFileName = Optional<std::string>::Null();
 Optional<std::string> measuredResultFileName = Optional<std::string>::Null();
@@ -783,8 +809,10 @@ int CommandLineMain(std::vector<std::string> args) {
     cmd.setOutput(&cmdLineOutput);
 
     TCLAP::ValueArg<std::string> configArg(
-        "c", "config", "Configuration file", false /* required */,
-        "s2t.json" /* default */, "file" /* type */, cmd);
+        "c", "config",
+        "Configuration file. The .json suffix of built-in configurations can "
+        "be omitted.",
+        false /* required */, "s2t.json" /* default */, "file" /* type */, cmd);
     TCLAP::ValueArg<std::string> outputArg(
         "o", "output", "Write converted text to <file>.", false /* required */,
         "" /* default */, "file" /* type */, cmd);
@@ -882,7 +910,7 @@ int CommandLineMain(std::vector<std::string> args) {
       outputMode = OutputMode::Convert;
     }
 
-    configFileName = configArg.getValue();
+    configFileName = NormalizeConfigName(configArg.getValue());
     noFlush = noFlushArg.getValue();
     inPlace = inPlaceArg.getValue();
     if (measuredResultArg.isSet()) {

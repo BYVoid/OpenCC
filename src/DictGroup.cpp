@@ -133,3 +133,30 @@ Optional<const DictEntry*> UnionDictGroup::MatchPrefix(const char* word,
   }
   return best;
 }
+
+bool DictGroup::SupportsFastPrefixMatch() const {
+  for (const DictPtr& dict : dicts) {
+    if (!dict->SupportsFastPrefixMatch()) {
+      return false;
+    }
+  }
+  return !dicts.empty();
+}
+
+PrefixMatchView DictGroup::MatchPrefixValue(const char* word,
+                                            size_t len) const {
+  PrefixMatchView best;
+  for (const DictPtr& dict : dicts) {
+    PrefixMatchView matched = dict->MatchPrefixValue(word, len);
+    if (!matched.matched) {
+      continue;
+    }
+    if (matchPolicy == DictGroupMatchPolicy::ShortCircuit) {
+      return matched;
+    }
+    if (!best.matched || matched.keyLength > best.keyLength) {
+      best = matched;
+    }
+  }
+  return best;
+}

@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "PrefixMatch.hpp"
+#include "DartsDict.hpp"
 #include "DictGroup.hpp"
 #include "MarisaDict.hpp"
 #include "TestUtilsUTF8.hpp"
@@ -30,6 +31,15 @@
 #include "Utf8SkipScan.hpp"
 
 namespace opencc {
+
+namespace {
+
+DartsDictPtr CreateDartsDict(const LexiconPtr& lexicon) {
+  TextDictPtr textDict(new TextDict(lexicon));
+  return DartsDict::NewFromDict(*textDict);
+}
+
+}  // namespace
 
 class PrefixMatchTest : public TextDictTestBase {
 protected:
@@ -221,6 +231,118 @@ TEST_F(PrefixMatchTest, UnionGroupPreservesNestedShortCircuitBoundary) {
   EXPECT_TRUE(m.matched);
   EXPECT_EQ(utf8("意大利"), *m.key);
   EXPECT_EQ("root-second", *m.value);
+}
+
+TEST_F(PrefixMatchTest, GroupFastPathMatchesSingleDictFastPath) {
+  const DartsDictPtr dartsDict = DartsDict::NewFromDict(*textDict);
+  const DictPtr dictGroup(new DictGroup(
+      std::list<DictPtr>{marisaDict, dartsDict},
+      DictGroupMatchPolicy::ShortCircuit));
+  ASSERT_TRUE(dictGroup->SupportsFastPrefixMatch());
+
+  const PrefixMatch pmGroup(dictGroup);
+  const PrefixMatch pmSingle(dartsDict);
+
+  const std::vector<std::string> testQueries = {
+    "清華", "清華大", "清華大學", "清", "積羽沉舟", "nowhere"
+  };
+  for (const std::string& query : testQueries) {
+    PrefixMatch::Match group =
+        pmGroup.MatchPrefix(query.c_str(), query.length());
+    PrefixMatch::Match single =
+        pmSingle.MatchPrefix(query.c_str(), query.length());
+    EXPECT_EQ(group.matched, single.matched);
+    if (group.matched) {
+      EXPECT_EQ(group.keyLength, single.keyLength);
+      EXPECT_EQ(*group.key, *single.key);
+      EXPECT_EQ(*group.value, *single.value);
+    }
+  }
+}
+
+TEST_F(PrefixMatchTest, ShortCircuitGroupFastPathPrefersEarlierShorterMatch) {
+  LexiconPtr firstLexicon(new Lexicon);
+  firstLexicon->Add(DictEntryFactory::New(utf8("意大利"), utf8("義大利")));
+  firstLexicon->Sort();
+  DictPtr firstDict = CreateDartsDict(firstLexicon);
+
+  LexiconPtr secondLexicon(new Lexicon);
+  secondLexicon->Add(DictEntryFactory::New(utf8("意大利面"), utf8("義大利麵")));
+  secondLexicon->Sort();
+  DictPtr secondDict = CreateDartsDict(secondLexicon);
+
+  DictPtr dictGroup(new DictGroup(
+      std::list<DictPtr>{firstDict, secondDict},
+      DictGroupMatchPolicy::ShortCircuit));
+  ASSERT_TRUE(dictGroup->SupportsFastPrefixMatch());
+  PrefixMatch pm(dictGroup);
+
+  const std::string query = utf8("意大利面");
+  PrefixMatch::Match m = pm.MatchPrefix(query.c_str(), query.length());
+
+  EXPECT_TRUE(m.matched);
+  EXPECT_EQ(utf8("意大利"), *m.key);
+  EXPECT_EQ(utf8("義大利"), *m.value);
+}
+
+TEST_F(PrefixMatchTest, UnionGroupFastPathPrefersLaterLongerMatch) {
+  LexiconPtr firstLexicon(new Lexicon);
+  firstLexicon->Add(DictEntryFactory::New(utf8("意大利"), utf8("義大利")));
+  firstLexicon->Sort();
+  DictPtr firstDict = CreateDartsDict(firstLexicon);
+
+  LexiconPtr secondLexicon(new Lexicon);
+  secondLexicon->Add(DictEntryFactory::New(utf8("意大利面"), utf8("義大利麵")));
+  secondLexicon->Sort();
+  DictPtr secondDict = CreateDartsDict(secondLexicon);
+
+  DictPtr dictGroup(
+      new UnionDictGroup(std::list<DictPtr>{firstDict, secondDict}));
+  ASSERT_TRUE(dictGroup->SupportsFastPrefixMatch());
+  PrefixMatch pm(dictGroup);
+
+  const std::string query = utf8("意大利面");
+  PrefixMatch::Match m = pm.MatchPrefix(query.c_str(), query.length());
+
+  EXPECT_TRUE(m.matched);
+  EXPECT_EQ(utf8("意大利面"), *m.key);
+  EXPECT_EQ(utf8("義大利麵"), *m.value);
+}
+
+TEST_F(PrefixMatchTest, GroupFastPathPreservesNestedShortCircuitBoundary) {
+  LexiconPtr firstLexicon(new Lexicon);
+  firstLexicon->Add(DictEntryFactory::New(utf8("意"), "nested-first"));
+  firstLexicon->Sort();
+  DictPtr firstDict = CreateDartsDict(firstLexicon);
+
+  LexiconPtr hiddenLexicon(new Lexicon);
+  hiddenLexicon->Add(DictEntryFactory::New(utf8("意大利面"), "hidden"));
+  hiddenLexicon->Sort();
+  DictPtr hiddenDict = CreateDartsDict(hiddenLexicon);
+
+  LexiconPtr rootLexicon(new Lexicon);
+  rootLexicon->Add(DictEntryFactory::New(utf8("意大利"), "root-second"));
+  rootLexicon->Sort();
+  DictPtr rootDict = CreateDartsDict(rootLexicon);
+
+  DictPtr nestedGroup(
+      new DictGroup(std::list<DictPtr>{firstDict, hiddenDict}));
+  DictPtr rootGroup(
+      new UnionDictGroup(std::list<DictPtr>{nestedGroup, rootDict}));
+  ASSERT_TRUE(rootGroup->SupportsFastPrefixMatch());
+  PrefixMatch pm(rootGroup);
+
+  const std::string query = utf8("意大利面");
+  PrefixMatch::Match m = pm.MatchPrefix(query.c_str(), query.length());
+
+  EXPECT_TRUE(m.matched);
+  EXPECT_EQ(utf8("意大利"), *m.key);
+  EXPECT_EQ("root-second", *m.value);
+}
+
+TEST_F(PrefixMatchTest, GroupWithNonFastChildFallsBackToTablePath) {
+  DictPtr dictGroup(new DictGroup(std::list<DictPtr>{marisaDict, textDict}));
+  EXPECT_FALSE(dictGroup->SupportsFastPrefixMatch());
 }
 
 TEST(Utf8SkipScanTest, AsciiRunLength) {

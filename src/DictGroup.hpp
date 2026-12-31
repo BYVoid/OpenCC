@@ -113,6 +113,19 @@ public:
    */
   virtual DictGroupMatchPolicy GetMatchPolicy() const { return matchPolicy; }
 
+  /**
+   * Returns true if all child dictionaries support fast prefix matching.
+   * PrefixMatch can then avoid building a duplicate lookup table for the group.
+   */
+  virtual bool SupportsFastPrefixMatch() const override;
+
+  /**
+   * Fast-path prefix match across child dictionaries, preserving group order
+   * and match policy.
+   */
+  virtual PrefixMatchView MatchPrefixValue(const char* word,
+                                           size_t len) const override;
+
 private:
   const size_t keyMaxLength;
   const std::list<DictPtr> dicts;

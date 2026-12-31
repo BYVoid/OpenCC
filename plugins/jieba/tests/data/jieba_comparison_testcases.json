@@ -202,6 +202,22 @@
       "expected": {
         "s2t_jieba": "剛一出火車站，就直奔劇場看了一齣單口喜劇，演員演的有一點出戲，一齣劇院[sic]，就發現一出租車停在門口招攬生意"
       }
+    },
+    {
+      "id": "jieba_tw2sp_Issue1560_parentheses",
+      "description": "Keep the same date conversion inside fullwidth parentheses",
+      "input": "西元2026年（西元2026年）",
+      "expected": {
+        "tw2sp_jieba": "公元2026年（公元2026年）"
+      }
+    },
+    {
+      "id": "jieba_tw2sp_Issue1560_quotes",
+      "description": "Preserve punctuation and convert phrases inside quoted speech",
+      "input": "他說：「這台賓士計程車！」",
+      "expected": {
+        "tw2sp_jieba": "他说：「这台奔驰出租车！」"
+      }
     }
   ]
 }

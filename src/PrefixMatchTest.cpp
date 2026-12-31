@@ -67,14 +67,34 @@ TEST_F(PrefixMatchTest, SingleDictFastPathMatchesTablePath) {
   };
 
   for (const std::string& query : testQueries) {
-    PrefixMatch::Match mFast = pmFast.MatchPrefix(query.c_str(), query.length());
-    PrefixMatch::Match mTable = pmTable.MatchPrefix(query.c_str(), query.length());
+    const PrefixMatchView vFast =
+        pmFast.MatchPrefixView(query.c_str(), query.length());
+    const PrefixMatchView vTable =
+        pmTable.MatchPrefixView(query.c_str(), query.length());
 
-    EXPECT_EQ(mFast.matched, mTable.matched);
-    if (mFast.matched) {
-      EXPECT_EQ(mFast.keyLength, mTable.keyLength);
-      EXPECT_EQ(*mFast.key, *mTable.key);
-      EXPECT_EQ(*mFast.value, *mTable.value);
+    EXPECT_EQ(vFast.matched, vTable.matched);
+    if (vFast.matched) {
+      EXPECT_EQ(vFast.keyLength, vTable.keyLength);
+      EXPECT_EQ(vFast.key, vTable.key);
+      EXPECT_EQ(vFast.value, vTable.value);
+    }
+
+    // Copy fast-path MatchPrefix() strings before the second MatchPrefix()
+    // call since MatchPrefix() stores results in thread-local storage.
+    const PrefixMatch::Match mFast =
+        pmFast.MatchPrefix(query.c_str(), query.length());
+    const bool fastMatched = mFast.matched;
+    const size_t fastKeyLen = mFast.keyLength;
+    const std::string fastKey = fastMatched ? *mFast.key : std::string();
+    const std::string fastVal = fastMatched ? *mFast.value : std::string();
+
+    const PrefixMatch::Match mTable =
+        pmTable.MatchPrefix(query.c_str(), query.length());
+    EXPECT_EQ(fastMatched, mTable.matched);
+    if (fastMatched) {
+      EXPECT_EQ(fastKeyLen, mTable.keyLength);
+      EXPECT_EQ(fastKey, *mTable.key);
+      EXPECT_EQ(fastVal, *mTable.value);
     }
   }
 }
@@ -221,6 +241,157 @@ TEST_F(PrefixMatchTest, UnionGroupPreservesNestedShortCircuitBoundary) {
   EXPECT_TRUE(m.matched);
   EXPECT_EQ(utf8("意大利"), *m.key);
   EXPECT_EQ("root-second", *m.value);
+}
+
+TEST_F(PrefixMatchTest, UnionGroupPrefersFirstChildOnEqualLengthTie) {
+  LexiconPtr firstLexicon(new Lexicon);
+  firstLexicon->Add(DictEntryFactory::New(utf8("意大利"), "first"));
+  firstLexicon->Sort();
+  DictPtr firstDict(new TextDict(firstLexicon));
+
+  LexiconPtr secondLexicon(new Lexicon);
+  secondLexicon->Add(DictEntryFactory::New(utf8("意大利"), "second"));
+  secondLexicon->Add(DictEntryFactory::New(utf8("意大利面"), "longer"));
+  secondLexicon->Sort();
+  DictPtr secondDict(new TextDict(secondLexicon));
+
+  DictPtr dictGroup(
+      new UnionDictGroup(std::list<DictPtr>{firstDict, secondDict}));
+  PrefixMatch pm(dictGroup);
+
+  const std::string tieQuery = utf8("意大利人");
+  const PrefixMatchView tieMatch =
+      pm.MatchPrefixView(tieQuery.data(), tieQuery.size());
+  EXPECT_TRUE(tieMatch.matched);
+  EXPECT_EQ(utf8("意大利"), tieMatch.key);
+  EXPECT_EQ("first", tieMatch.value);
+
+  const std::string longerQuery = utf8("意大利面");
+  const PrefixMatchView longerMatch =
+      pm.MatchPrefixView(longerQuery.data(), longerQuery.size());
+  EXPECT_TRUE(longerMatch.matched);
+  EXPECT_EQ(utf8("意大利面"), longerMatch.key);
+  EXPECT_EQ("longer", longerMatch.value);
+}
+
+TEST_F(PrefixMatchTest, MarisaLazyLoadDictGroupDoesNotReconstruct) {
+  // Serialize a second dictionary so we test both ShortCircuit and Union
+  // multi-dict groups over lazy-loaded MarisaDicts.
+  LexiconPtr extraLexicon(new Lexicon);
+  extraLexicon->Add(DictEntryFactory::New(utf8("清華大學校"), "TsinghuaCampus"));
+  extraLexicon->Add(DictEntryFactory::New(utf8("意大利"), utf8("義大利")));
+  extraLexicon->Sort();
+  const MarisaDictPtr extraBuilt =
+      MarisaDict::NewFromDict(*TextDictPtr(new TextDict(extraLexicon)));
+  const std::string extraFileName =
+      ::testing::TempDir() + "/prefix_match_extra_dict.ocd2";
+  extraBuilt->opencc::SerializableDict::SerializeToFile(extraFileName);
+
+  MarisaDictPtr lazy1 = SerializableDict::NewFromFile<MarisaDict>(fileName);
+  MarisaDictPtr lazy2 = SerializableDict::NewFromFile<MarisaDict>(extraFileName);
+  EXPECT_FALSE(lazy1->IsLexiconReconstructed());
+  EXPECT_FALSE(lazy2->IsLexiconReconstructed());
+
+  DictPtr shortCircuitGroup(new DictGroup(
+      std::list<DictPtr>{lazy1, lazy2}, DictGroupMatchPolicy::ShortCircuit));
+  DictPtr unionGroup(new UnionDictGroup(std::list<DictPtr>{lazy1, lazy2}));
+  // Constructing DictGroup / UnionDictGroup must not trigger reconstruction.
+  EXPECT_FALSE(lazy1->IsLexiconReconstructed());
+  EXPECT_FALSE(lazy2->IsLexiconReconstructed());
+
+  PrefixMatch pmShortCircuit(shortCircuitGroup);
+  PrefixMatch pmUnion(unionGroup);
+  EXPECT_FALSE(lazy1->IsLexiconReconstructed());
+  EXPECT_FALSE(lazy2->IsLexiconReconstructed());
+
+  const std::string query = utf8("清華大學校園");
+  const PrefixMatchView scMatch =
+      pmShortCircuit.MatchPrefixView(query.data(), query.size());
+  EXPECT_TRUE(scMatch.matched);
+  EXPECT_EQ(utf8("清華大學"), scMatch.key);
+  EXPECT_EQ("TsinghuaUniversity", scMatch.value);
+
+  const PrefixMatchView uMatch =
+      pmUnion.MatchPrefixView(query.data(), query.size());
+  EXPECT_TRUE(uMatch.matched);
+  EXPECT_EQ(utf8("清華大學校"), uMatch.key);
+  EXPECT_EQ("TsinghuaCampus", uMatch.value);
+
+  // Neither table construction nor lookup reconstructed either MarisaDict.
+  EXPECT_FALSE(lazy1->IsLexiconReconstructed());
+  EXPECT_FALSE(lazy2->IsLexiconReconstructed());
+
+  // KeyMaxLength() still computes the right answer lazily when explicitly asked.
+  EXPECT_EQ(utf8("清華大學校").size(), unionGroup->KeyMaxLength());
+
+  std::remove(extraFileName.c_str());
+}
+
+TEST_F(PrefixMatchTest, CompactLeafMatcherHandlesHighFanoutEmptyValueAndUtf8) {
+  LexiconPtr lexicon(new Lexicon);
+  // >8 children under the same prefix character to exercise binary search as
+  // well as linear scan at depth >= 1.
+  for (int i = 0; i < 20; ++i) {
+    const std::string key = utf8("大") + static_cast<char>('a' + i);
+    const std::string val = "v" + std::to_string(i);
+    lexicon->Add(DictEntryFactory::New(key, val));
+  }
+  // Empty replacement value, 2-byte UTF-8, and 4-byte UTF-8 keys.
+  lexicon->Add(DictEntryFactory::New("x", ""));
+  lexicon->Add(DictEntryFactory::New(utf8("é"), "e"));
+  lexicon->Add(DictEntryFactory::New(utf8("𠀀a"), "extB"));
+  lexicon->Sort();
+
+  DictPtr dict(new TextDict(lexicon));
+  PrefixMatch pm(dict);
+
+  for (int i = 0; i < 20; ++i) {
+    const std::string query = utf8("大") + static_cast<char>('a' + i) + "!";
+    const PrefixMatchView m = pm.MatchPrefixView(query.data(), query.size());
+    ASSERT_TRUE(m.matched) << i;
+    EXPECT_EQ(utf8("大").size() + 1, m.keyLength);
+    EXPECT_EQ("v" + std::to_string(i), m.value);
+  }
+  {
+    const std::string query = utf8("大z");
+    const PrefixMatchView m = pm.MatchPrefixView(query.data(), query.size());
+    EXPECT_FALSE(m.matched);
+  }
+  {
+    const std::string query = "xy";
+    const PrefixMatchView m = pm.MatchPrefixView(query.data(), query.size());
+    EXPECT_TRUE(m.matched);
+    EXPECT_EQ(1u, m.keyLength);
+    EXPECT_EQ("x", m.key);
+    EXPECT_TRUE(m.value.empty());
+  }
+  {
+    const std::string query = utf8("étail");
+    const PrefixMatchView m = pm.MatchPrefixView(query.data(), query.size());
+    EXPECT_TRUE(m.matched);
+    EXPECT_EQ(utf8("é"), m.key);
+    EXPECT_EQ("e", m.value);
+  }
+  {
+    const std::string query = utf8("𠀀ab");
+    const PrefixMatchView m = pm.MatchPrefixView(query.data(), query.size());
+    EXPECT_TRUE(m.matched);
+    EXPECT_EQ(utf8("𠀀a"), m.key);
+    EXPECT_EQ("extB", m.value);
+  }
+}
+
+TEST_F(PrefixMatchTest, EmptyDictReturnsNoMatchAndValidatesUtf8) {
+  LexiconPtr emptyLexicon(new Lexicon);
+  DictPtr emptyDict(new TextDict(emptyLexicon));
+  PrefixMatch pm(emptyDict);
+
+  const std::string query = utf8("清華");
+  const PrefixMatchView m = pm.MatchPrefixView(query.data(), query.size());
+  EXPECT_FALSE(m.matched);
+
+  const std::string invalid(1, '\xFF');
+  EXPECT_THROW(pm.MatchPrefixView(invalid.data(), invalid.size()), InvalidUTF8);
 }
 
 TEST(Utf8SkipScanTest, AsciiRunLength) {

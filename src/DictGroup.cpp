@@ -42,12 +42,17 @@ DictGroup::DictGroup(const std::list<DictPtr>& _dicts)
 
 DictGroup::DictGroup(const std::list<DictPtr>& _dicts,
                      DictGroupMatchPolicy _matchPolicy)
-    : keyMaxLength(GetKeyMaxLength(_dicts)), dicts(_dicts),
-      matchPolicy(_matchPolicy) {}
+    : keyMaxLength(0), dicts(_dicts), matchPolicy(_matchPolicy) {}
 
 DictGroup::~DictGroup() {}
 
-size_t DictGroup::KeyMaxLength() const { return keyMaxLength; }
+size_t DictGroup::KeyMaxLength() const {
+  // Compute on demand instead of in the constructor so wrapping lazy-loaded
+  // dictionaries (e.g. MarisaDict) in a DictGroup does not force eager lexicon
+  // reconstruction. Keep reading keyMaxLength to preserve ABI layout without
+  // unused-member warnings.
+  return keyMaxLength != 0 ? keyMaxLength : GetKeyMaxLength(dicts);
+}
 
 Optional<const DictEntry*> DictGroup::Match(const char* word,
                                             size_t len) const {

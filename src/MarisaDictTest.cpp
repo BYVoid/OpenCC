@@ -16,7 +16,12 @@
  * limitations under the License.
  */
 
+#include <algorithm>
 #include <cstring>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 #include "MarisaDict.hpp"
 #include "TestUtilsUTF8.hpp"
@@ -112,6 +117,32 @@ TEST_F(MarisaDictTest, RejectsCorruptTrieData) {
   std::string path = WriteMalformedMarisaFile();
   EXPECT_THROW(SerializableDict::NewFromFile<MarisaDict>(path), InvalidFormat);
   std::remove(path.c_str());
+}
+
+TEST_F(MarisaDictTest, EnumerateDefaultEntriesDoesNotReconstructLazyDict) {
+  dict->opencc::SerializableDict::SerializeToFile(fileName);
+  const MarisaDictPtr lazyDict =
+      SerializableDict::NewFromFile<MarisaDict>(fileName);
+  ASSERT_FALSE(lazyDict->IsLexiconReconstructed());
+
+  std::vector<std::pair<std::string, std::string>> enumerated;
+  ASSERT_TRUE(lazyDict->EnumerateDefaultEntries(
+      [&enumerated](std::string_view key, std::string_view value) {
+        enumerated.emplace_back(std::string(key), std::string(value));
+      }));
+  EXPECT_FALSE(lazyDict->IsLexiconReconstructed());
+
+  const LexiconPtr expected = dict->GetLexicon();
+  ASSERT_EQ(expected->Length(), enumerated.size());
+  std::vector<std::pair<std::string, std::string>> expectedPairs;
+  expectedPairs.reserve(expected->Length());
+  for (size_t i = 0; i < expected->Length(); ++i) {
+    expectedPairs.emplace_back(expected->At(i)->Key(),
+                               expected->At(i)->GetDefault());
+  }
+  std::sort(expectedPairs.begin(), expectedPairs.end());
+  std::sort(enumerated.begin(), enumerated.end());
+  EXPECT_EQ(expectedPairs, enumerated);
 }
 
 } // namespace opencc

@@ -24,8 +24,13 @@
 #include "UTF8Util.hpp"
 #include "Utf8SkipScan.hpp"
 
+#include <algorithm>
 #include <cstdint>
+#include <limits>
 #include <mutex>
+#include <stdexcept>
+#include <string>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -50,48 +55,48 @@ uint32_t Utf8CharKey(const char* str, size_t charLen) {
   return key;
 }
 
+inline uint32_t HashCharKey(uint32_t key) {
+  key ^= key >> 16;
+  key *= 0x7feb352du;
+  key ^= key >> 15;
+  return key;
+}
+
 } // namespace
 
 class PrefixMatch::Tables {
 public:
   class Matcher;
-  std::unique_ptr<Matcher> matcher;
+  std::shared_ptr<const Matcher> matcher;
   internal::Utf8SkipTable skip;
 };
 
 namespace {
-
-struct CacheEntry {
-  std::vector<std::weak_ptr<const Dict>> dicts;
-  std::weak_ptr<const PrefixMatch::Tables> tables;
-  // Fast-path Tables carry no matcher; never hand one to the table path
-  // (and vice versa), independently of the cache-key encoding.
-  bool fastPath = false;
-};
 
 bool SameOwner(const std::weak_ptr<const Dict>& cached,
                const std::weak_ptr<const Dict>& current) {
   return !cached.owner_before(current) && !current.owner_before(cached);
 }
 
-bool SameDicts(const CacheEntry& cached,
-               const std::vector<std::weak_ptr<const Dict>>& current) {
-  if (cached.dicts.size() != current.size()) {
+bool SameDictList(const std::vector<std::weak_ptr<const Dict>>& cached,
+                  const std::vector<std::weak_ptr<const Dict>>& current) {
+  if (cached.size() != current.size()) {
     return false;
   }
   for (size_t i = 0; i < current.size(); i++) {
-    if (cached.dicts[i].expired() || !SameOwner(cached.dicts[i], current[i])) {
+    if (cached[i].expired() || !SameOwner(cached[i], current[i])) {
       return false;
     }
   }
   return true;
 }
 
-bool HasExpiredDict(const CacheEntry& cached) {
-  if (cached.tables.expired()) {
+template <typename Entry>
+bool HasExpiredEntry(const Entry& entry) {
+  if (entry.value.expired()) {
     return true;
   }
-  for (const std::weak_ptr<const Dict>& dict : cached.dicts) {
+  for (const std::weak_ptr<const Dict>& dict : entry.dicts) {
     if (dict.expired()) {
       return true;
     }
@@ -99,15 +104,13 @@ bool HasExpiredDict(const CacheEntry& cached) {
   return false;
 }
 
-void PruneExpiredPrefixMatchCache(
-    std::unordered_map<std::string, std::vector<CacheEntry>>* cache) {
-  for (std::unordered_map<std::string, std::vector<CacheEntry>>::iterator it =
-           cache->begin();
-       it != cache->end();) {
-    std::vector<CacheEntry>& entries = it->second;
-    for (std::vector<CacheEntry>::iterator entry = entries.begin();
-         entry != entries.end();) {
-      if (HasExpiredDict(*entry)) {
+template <typename Entry>
+void PruneExpiredCache(
+    std::unordered_map<std::string, std::vector<Entry>>* cache) {
+  for (auto it = cache->begin(); it != cache->end();) {
+    std::vector<Entry>& entries = it->second;
+    for (auto entry = entries.begin(); entry != entries.end();) {
+      if (HasExpiredEntry(*entry)) {
         entry = entries.erase(entry);
       } else {
         ++entry;
@@ -120,6 +123,14 @@ void PruneExpiredPrefixMatchCache(
     }
   }
 }
+
+struct CacheEntry {
+  std::vector<std::weak_ptr<const Dict>> dicts;
+  std::weak_ptr<const PrefixMatch::Tables> value;
+  // Fast-path Tables carry no matcher; never hand one to the table path
+  // (and vice versa), independently of the cache-key encoding.
+  bool fastPath = false;
+};
 
 void Unreachable() {
 #if defined(_MSC_VER)
@@ -225,101 +236,399 @@ void BuildSkipTable(const DictPtr& dict, internal::Utf8SkipTable* table) {
   table->Finalize();
 }
 
+void MarkUtf8CharKey(internal::Utf8SkipTable* table, uint32_t charKey) {
+  if ((charKey >> 8) == 1u) {
+    table->candidate[charKey & 0xFFu] = true;
+    return;
+  }
+  if ((charKey >> 16) == 2u) {
+    const char buf[2] = {
+        static_cast<char>((charKey >> 8) & 0xFFu),
+        static_cast<char>(charKey & 0xFFu),
+    };
+    MarkKeyFirstChar(table, buf, 2);
+    return;
+  }
+  if ((charKey >> 24) == 3u) {
+    const char buf[3] = {
+        static_cast<char>((charKey >> 16) & 0xFFu),
+        static_cast<char>((charKey >> 8) & 0xFFu),
+        static_cast<char>(charKey & 0xFFu),
+    };
+    MarkKeyFirstChar(table, buf, 3);
+    return;
+  }
+  // 4-byte UTF-8: top byte is the lead byte (0xF0..0xF7).
+  table->candidate[(charKey >> 24) & 0xFFu] = true;
+}
+
 } // namespace
 
 class PrefixMatch::Tables::Matcher {
 public:
-  struct Candidate {
-    bool hasValue = false;
-    size_t keyLength = 0;
-    const std::string* key = nullptr;
-    const std::string* value = nullptr;
-  };
-
   virtual ~Matcher() {}
 
-  virtual Candidate MatchPrefixCandidate(const char* word,
-                                         size_t len) const = 0;
+  virtual PrefixMatchView MatchPrefixView(const char* word,
+                                          size_t len) const = 0;
+
+  virtual void PopulateSkipTable(internal::Utf8SkipTable* table) const = 0;
 };
 
 class LeafMatcher : public PrefixMatch::Tables::Matcher {
 private:
-  struct StoredCandidate {
-    bool hasValue = false;
-    size_t keyLength = 0;
-    std::string key;
-    std::string value;
+  static constexpr uint32_t kNoValue = std::numeric_limits<uint32_t>::max();
+
+  struct PendingEntry {
+    uint32_t firstChar;
+    uint32_t charOff;
+    uint32_t charLen;
+    uint32_t valOff;
+    uint32_t valLen;
+    uint32_t order;
   };
 
   struct Node {
-    StoredCandidate candidate;
-    std::unordered_map<uint32_t, std::unique_ptr<Node>> children;
+    uint32_t childBase = 0;
+    uint32_t valOff = kNoValue;
+    uint32_t valLen = 0;
+  };
+
+  struct RootSlot {
+    uint32_t charKey = 0;
+    uint32_t nodeId = 0;
   };
 
 public:
   LeafMatcher() {}
 
   void AddDict(const DictPtr& dict) {
+    // Prefer enumerating MarisaDict directly from its trie + valuesLexicon so
+    // building the matcher never forces eager Lexicon reconstruction.
+    const MarisaDict* marisaDict = dynamic_cast<const MarisaDict*>(dict.get());
+    if (marisaDict != nullptr) {
+      const size_t savedEntries = pendingEntries.size();
+      const size_t savedChars = pendingChars.size();
+      const size_t savedArena = valueArena.size();
+      const size_t savedSpecialLeads = specialLeadBytes.size();
+      const bool savedDisableCharLevel = skipDisableCharLevel;
+      const uint32_t savedOrder = nextOrder;
+      const bool enumerated = marisaDict->EnumerateDefaultEntries(
+          [this](std::string_view key, std::string_view value) {
+            AddEntry(key, value);
+          });
+      if (enumerated) {
+        return;
+      }
+      pendingEntries.resize(savedEntries);
+      pendingChars.resize(savedChars);
+      valueArena.resize(savedArena);
+      specialLeadBytes.resize(savedSpecialLeads);
+      skipDisableCharLevel = savedDisableCharLevel;
+      nextOrder = savedOrder;
+    }
+
     const LexiconPtr lexicon = dict->GetLexicon();
     for (const std::unique_ptr<DictEntry>& item : *lexicon) {
-      AddEntry(item->Key(), item->GetDefault());
+      AddEntry(item->KeyView(), item->GetDefaultView());
     }
   }
 
-  Candidate MatchPrefixCandidate(const char* word, size_t len) const override {
-    const Node* node = &root;
-    const StoredCandidate* matchedCandidate = nullptr;
-    for (const char* pstr = word; pstr < word + len;) {
-      const size_t remainingLength = word + len - pstr;
+  void Finalize() {
+    if (pendingEntries.empty()) {
+      ReleasePending();
+      return;
+    }
+
+    const auto& chars = pendingChars;
+    std::sort(pendingEntries.begin(), pendingEntries.end(),
+              [&chars](const PendingEntry& a, const PendingEntry& b) {
+                if (a.firstChar != b.firstChar) {
+                  return a.firstChar < b.firstChar;
+                }
+                const uint32_t minLen = (std::min)(a.charLen, b.charLen);
+                const uint32_t* pa = chars.data() + a.charOff;
+                const uint32_t* pb = chars.data() + b.charOff;
+                for (uint32_t i = 1; i < minLen; ++i) {
+                  if (pa[i] != pb[i]) {
+                    return pa[i] < pb[i];
+                  }
+                }
+                if (a.charLen != b.charLen) {
+                  return a.charLen < b.charLen;
+                }
+                return a.order < b.order;
+              });
+
+    // Deduplicate equal keys, keeping the earliest inserted entry (smallest
+    // order) so earlier dictionaries win ties in flattened Union groups.
+    size_t uniqueCount = 0;
+    for (size_t i = 0; i < pendingEntries.size(); ++i) {
+      if (uniqueCount > 0) {
+        const PendingEntry& prev = pendingEntries[uniqueCount - 1];
+        const PendingEntry& cur = pendingEntries[i];
+        if (prev.firstChar == cur.firstChar && prev.charLen == cur.charLen &&
+            std::equal(chars.data() + prev.charOff + 1,
+                       chars.data() + prev.charOff + prev.charLen,
+                       chars.data() + cur.charOff + 1)) {
+          continue;
+        }
+      }
+      pendingEntries[uniqueCount++] = pendingEntries[i];
+    }
+    pendingEntries.resize(uniqueCount);
+
+    // Build a BFS-ordered flat trie: every node's children occupy the
+    // contiguous range [nodes[u].childBase, nodes[u + 1].childBase) in both
+    // `nodes` and `edgeKeys`, sorted ascending by edge charKey.
+    struct BfsItem {
+      uint32_t nodeId;
+      uint32_t begin;
+      uint32_t end;
+      uint32_t depth;
+    };
+
+    nodes.clear();
+    edgeKeys.clear();
+    nodes.reserve(uniqueCount + 2);
+    edgeKeys.reserve(uniqueCount + 1);
+    nodes.push_back(Node{0, kNoValue, 0});
+    edgeKeys.push_back(0);
+
+    std::vector<BfsItem> queue;
+    queue.reserve(uniqueCount + 1);
+    queue.push_back(
+        BfsItem{0, 0, static_cast<uint32_t>(pendingEntries.size()), 0});
+
+    for (size_t qHead = 0; qHead < queue.size(); ++qHead) {
+      const BfsItem cur = queue[qHead];
+      nodes[cur.nodeId].childBase = static_cast<uint32_t>(nodes.size());
+
+      uint32_t i = cur.begin;
+      if (i < cur.end && pendingEntries[i].charLen == cur.depth) {
+        nodes[cur.nodeId].valOff = pendingEntries[i].valOff;
+        nodes[cur.nodeId].valLen = pendingEntries[i].valLen;
+        ++i;
+      }
+
+      while (i < cur.end) {
+        const uint32_t c = cur.depth == 0
+                               ? pendingEntries[i].firstChar
+                               : chars[pendingEntries[i].charOff + cur.depth];
+        uint32_t j = i + 1;
+        if (cur.depth == 0) {
+          while (j < cur.end && pendingEntries[j].firstChar == c) {
+            ++j;
+          }
+        } else {
+          while (j < cur.end &&
+                 chars[pendingEntries[j].charOff + cur.depth] == c) {
+            ++j;
+          }
+        }
+        const uint32_t childId = static_cast<uint32_t>(nodes.size());
+        nodes.push_back(Node{0, kNoValue, 0});
+        edgeKeys.push_back(c);
+        queue.push_back(BfsItem{childId, i, j, cur.depth + 1});
+        i = j;
+      }
+    }
+
+    // Sentinel node so children of node u are always
+    // [nodes[u].childBase, nodes[u + 1].childBase).
+    nodes.push_back(Node{static_cast<uint32_t>(nodes.size()), kNoValue, 0});
+
+    // Build a compact open-addressing hash table for root's children so the
+    // first UTF-8 character lookup is O(1) without modulo division.
+    const uint32_t rootBegin = nodes[0].childBase;
+    const uint32_t rootEnd = nodes[1].childBase;
+    const uint32_t rootCount = rootEnd - rootBegin;
+    if (rootCount > 0) {
+      size_t tableSize = 2;
+      while (tableSize < static_cast<size_t>(rootCount) * 2) {
+        tableSize <<= 1;
+      }
+      rootTable.assign(tableSize, RootSlot{0, 0});
+      rootMask = static_cast<uint32_t>(tableSize - 1);
+      for (uint32_t childId = rootBegin; childId < rootEnd; ++childId) {
+        const uint32_t c = edgeKeys[childId];
+        uint32_t slot = HashCharKey(c) & rootMask;
+        while (rootTable[slot].nodeId != 0) {
+          slot = (slot + 1) & rootMask;
+        }
+        rootTable[slot] = RootSlot{c, childId};
+      }
+    }
+
+    ReleasePending();
+    nodes.shrink_to_fit();
+    edgeKeys.shrink_to_fit();
+    valueArena.shrink_to_fit();
+    specialLeadBytes.shrink_to_fit();
+  }
+
+  void PopulateSkipTable(internal::Utf8SkipTable* table) const override {
+    if (nodes.size() >= 2) {
+      const uint32_t rootBegin = nodes[0].childBase;
+      const uint32_t rootEnd = nodes[1].childBase;
+      for (uint32_t childId = rootBegin; childId < rootEnd; ++childId) {
+        MarkUtf8CharKey(table, edgeKeys[childId]);
+      }
+    }
+    for (const unsigned char lead : specialLeadBytes) {
+      table->candidate[lead] = true;
+    }
+    if (skipDisableCharLevel) {
+      table->DisableCharLevel();
+    }
+  }
+
+  PrefixMatchView MatchPrefixView(const char* word, size_t len) const override {
+    if (len == 0) {
+      return PrefixMatchView{};
+    }
+    const char* pstr = word;
+    const char* const end = word + len;
+    const size_t firstCharLen = Utf8CharLength(pstr, len);
+    if (firstCharLen == 0 || rootTable.empty()) {
+      return PrefixMatchView{};
+    }
+    const uint32_t firstKey = Utf8CharKey(pstr, firstCharLen);
+    uint32_t slot = HashCharKey(firstKey) & rootMask;
+    uint32_t nodeId = 0;
+    for (;;) {
+      const RootSlot& entry = rootTable[slot];
+      if (entry.nodeId == 0) {
+        return PrefixMatchView{};
+      }
+      if (entry.charKey == firstKey) {
+        nodeId = entry.nodeId;
+        break;
+      }
+      slot = (slot + 1) & rootMask;
+    }
+
+    pstr += firstCharLen;
+    size_t matchedLen = 0;
+    uint32_t matchedValOff = kNoValue;
+    uint32_t matchedValLen = 0;
+    if (nodes[nodeId].valOff != kNoValue) {
+      matchedLen = static_cast<size_t>(pstr - word);
+      matchedValOff = nodes[nodeId].valOff;
+      matchedValLen = nodes[nodeId].valLen;
+    }
+
+    while (pstr < end) {
+      const uint32_t lo = nodes[nodeId].childBase;
+      const uint32_t hi = nodes[nodeId + 1].childBase;
+      if (lo == hi) {
+        break;
+      }
+      const size_t remainingLength = static_cast<size_t>(end - pstr);
       const size_t charLength = Utf8CharLength(pstr, remainingLength);
       if (charLength == 0) {
         break;
       }
-      const auto child = node->children.find(Utf8CharKey(pstr, charLength));
-      if (child == node->children.end()) {
+      const uint32_t charKey = Utf8CharKey(pstr, charLength);
+      uint32_t nextNode = 0;
+      if (hi - lo <= 8) {
+        for (uint32_t i = lo; i < hi; ++i) {
+          const uint32_t edge = edgeKeys[i];
+          if (edge >= charKey) {
+            if (edge == charKey) {
+              nextNode = i;
+            }
+            break;
+          }
+        }
+      } else {
+        const uint32_t* beginPtr = edgeKeys.data() + lo;
+        const uint32_t* endPtr = edgeKeys.data() + hi;
+        const uint32_t* it = std::lower_bound(beginPtr, endPtr, charKey);
+        if (it != endPtr && *it == charKey) {
+          nextNode = static_cast<uint32_t>(it - edgeKeys.data());
+        }
+      }
+      if (nextNode == 0) {
         break;
       }
       pstr += charLength;
-      node = child->second.get();
-      if (node->candidate.hasValue &&
-          (matchedCandidate == nullptr ||
-           node->candidate.keyLength > matchedCandidate->keyLength)) {
-        matchedCandidate = &node->candidate;
+      nodeId = nextNode;
+      if (nodes[nodeId].valOff != kNoValue) {
+        matchedLen = static_cast<size_t>(pstr - word);
+        matchedValOff = nodes[nodeId].valOff;
+        matchedValLen = nodes[nodeId].valLen;
       }
     }
-    if (matchedCandidate == nullptr) {
-      return Candidate{};
+
+    if (matchedValOff == kNoValue) {
+      return PrefixMatchView{};
     }
-    return Candidate{true, matchedCandidate->keyLength,
-                     &matchedCandidate->key, &matchedCandidate->value};
+    return PrefixMatchView{
+        true, matchedLen, std::string_view(word, matchedLen),
+        std::string_view(valueArena.data() + matchedValOff, matchedValLen)};
   }
 
 private:
-  void AddEntry(const std::string& key, const std::string& value) {
-    Node* node = &root;
-    for (const char* pstr = key.c_str(); *pstr != '\0';) {
-      const size_t remainingLength = key.c_str() + key.length() - pstr;
+  void AddEntry(std::string_view key, std::string_view value) {
+    if (key.empty()) {
+      return;
+    }
+    const size_t firstCharExpected =
+        UTF8Util::NextCharLengthNoException(key.data());
+    if (firstCharExpected == 0 || firstCharExpected > key.size() ||
+        firstCharExpected > 4) {
+      specialLeadBytes.push_back(static_cast<unsigned char>(key[0]));
+      if (firstCharExpected > key.size()) {
+        skipDisableCharLevel = true;
+      }
+    }
+
+    const size_t charStart = pendingChars.size();
+    const char* pstr = key.data();
+    const char* const keyEnd = key.data() + key.size();
+    while (pstr < keyEnd) {
+      const size_t remainingLength = static_cast<size_t>(keyEnd - pstr);
       const size_t charLength = Utf8CharLength(pstr, remainingLength);
       if (charLength == 0) {
         break;
       }
-      std::unique_ptr<Node>& child =
-          node->children[Utf8CharKey(pstr, charLength)];
-      if (child == nullptr) {
-        child.reset(new Node);
-      }
-      node = child.get();
+      pendingChars.push_back(Utf8CharKey(pstr, charLength));
       pstr += charLength;
     }
-    if (!node->candidate.hasValue) {
-      node->candidate.hasValue = true;
-      node->candidate.keyLength = key.length();
-      node->candidate.key = key;
-      node->candidate.value = value;
+    const size_t charCount = pendingChars.size() - charStart;
+    if (charCount == 0) {
+      return;
     }
+    if (valueArena.size() > static_cast<size_t>(kNoValue) - value.size() ||
+        pendingChars.size() > static_cast<size_t>(kNoValue)) {
+      throw std::overflow_error("PrefixMatch table exceeds 32-bit index limit");
+    }
+    const uint32_t valOff = static_cast<uint32_t>(valueArena.size());
+    const uint32_t valLen = static_cast<uint32_t>(value.size());
+    valueArena.append(value.data(), value.size());
+    pendingEntries.push_back(PendingEntry{
+        pendingChars[charStart], static_cast<uint32_t>(charStart),
+        static_cast<uint32_t>(charCount), valOff, valLen, nextOrder++});
   }
 
-  Node root;
+  void ReleasePending() {
+    std::vector<PendingEntry>().swap(pendingEntries);
+    std::vector<uint32_t>().swap(pendingChars);
+  }
+
+  // Finalized compact trie storage.
+  std::vector<Node> nodes;
+  std::vector<uint32_t> edgeKeys;
+  std::vector<RootSlot> rootTable;
+  uint32_t rootMask = 0;
+  std::string valueArena;
+  std::vector<unsigned char> specialLeadBytes;
+  bool skipDisableCharLevel = false;
+
+  // Temporary build buffers, released in Finalize().
+  std::vector<PendingEntry> pendingEntries;
+  std::vector<uint32_t> pendingChars;
+  uint32_t nextOrder = 0;
 };
 
 class GroupMatcher : public PrefixMatch::Tables::Matcher {
@@ -327,11 +636,17 @@ public:
   explicit GroupMatcher(DictGroupMatchPolicy _matchPolicy)
       : matchPolicy(_matchPolicy) {}
 
-  void AddChild(std::unique_ptr<Matcher> child) {
+  void AddChild(std::shared_ptr<const Matcher> child) {
     children.push_back(std::move(child));
   }
 
-  Candidate MatchPrefixCandidate(const char* word, size_t len) const override {
+  void PopulateSkipTable(internal::Utf8SkipTable* table) const override {
+    for (const std::shared_ptr<const Matcher>& child : children) {
+      child->PopulateSkipTable(table);
+    }
+  }
+
+  PrefixMatchView MatchPrefixView(const char* word, size_t len) const override {
     switch (matchPolicy) {
     case DictGroupMatchPolicy::ShortCircuit:
       return MatchPrefixShortCircuit(word, len);
@@ -339,33 +654,33 @@ public:
       return MatchPrefixUnion(word, len);
     }
     Unreachable();
-    return Candidate{};
+    return PrefixMatchView{};
   }
 
 private:
-  Candidate MatchPrefixShortCircuit(const char* word, size_t len) const {
-    for (const std::unique_ptr<Matcher>& child : children) {
-      const Candidate candidate = child->MatchPrefixCandidate(word, len);
-      if (candidate.hasValue) {
+  PrefixMatchView MatchPrefixShortCircuit(const char* word, size_t len) const {
+    for (const std::shared_ptr<const Matcher>& child : children) {
+      const PrefixMatchView candidate = child->MatchPrefixView(word, len);
+      if (candidate.matched) {
         return candidate;
       }
     }
-    return Candidate{};
+    return PrefixMatchView{};
   }
 
-  Candidate MatchPrefixUnion(const char* word, size_t len) const {
-    Candidate best;
-    for (const std::unique_ptr<Matcher>& child : children) {
-      const Candidate candidate = child->MatchPrefixCandidate(word, len);
-      if (candidate.hasValue &&
-          (!best.hasValue || candidate.keyLength > best.keyLength)) {
+  PrefixMatchView MatchPrefixUnion(const char* word, size_t len) const {
+    PrefixMatchView best;
+    for (const std::shared_ptr<const Matcher>& child : children) {
+      const PrefixMatchView candidate = child->MatchPrefixView(word, len);
+      if (candidate.matched &&
+          (!best.matched || candidate.keyLength > best.keyLength)) {
         best = candidate;
       }
     }
     return best;
   }
 
-  std::vector<std::unique_ptr<Matcher>> children;
+  std::vector<std::shared_ptr<const Matcher>> children;
   const DictGroupMatchPolicy matchPolicy;
 };
 
@@ -401,7 +716,54 @@ void CollectAllLeafDicts(const DictPtr& dict, LeafMatcher* out) {
   }
 }
 
-std::unique_ptr<PrefixMatch::Tables::Matcher> BuildMatcher(
+namespace {
+
+struct MatcherCacheEntry {
+  std::vector<std::weak_ptr<const Dict>> dicts;
+  std::weak_ptr<const PrefixMatch::Tables::Matcher> value;
+};
+
+void AppendDictCacheKey(const DictPtr& dict, std::string* output) {
+  const std::list<DictPtr>* dictGroupItems = dict->GetDictGroupItems();
+  if (dictGroupItems != nullptr) {
+    output->push_back('[');
+    const DictGroupMatchPolicy matchPolicy = dict->GetMatchPolicy();
+    switch (matchPolicy) {
+    case DictGroupMatchPolicy::ShortCircuit:
+      output->append("short_circuit:");
+      break;
+    case DictGroupMatchPolicy::Union:
+      output->append("union:");
+      break;
+    }
+    for (const DictPtr& child : *dictGroupItems) {
+      AppendDictCacheKey(child, output);
+    }
+    output->push_back(']');
+    return;
+  }
+
+  const uintptr_t dictKey = reinterpret_cast<uintptr_t>(dict.get());
+  output->append(reinterpret_cast<const char*>(&dictKey), sizeof(dictKey));
+  output->push_back(';');
+}
+
+void CollectDictLeafs(const DictPtr& dict,
+                      std::vector<std::weak_ptr<const Dict>>* output) {
+  const std::list<DictPtr>* dictGroupItems = dict->GetDictGroupItems();
+  if (dictGroupItems != nullptr) {
+    for (const DictPtr& child : *dictGroupItems) {
+      CollectDictLeafs(child, output);
+    }
+    return;
+  }
+  output->push_back(dict);
+}
+
+std::shared_ptr<const PrefixMatch::Tables::Matcher> GetOrBuildMatcher(
+    const DictPtr& dict);
+
+std::shared_ptr<const PrefixMatch::Tables::Matcher> BuildMatcherUncached(
     const DictPtr& dict) {
   const std::list<DictPtr>* dictGroupItems = dict->GetDictGroupItems();
   if (dictGroupItems != nullptr) {
@@ -410,23 +772,82 @@ std::unique_ptr<PrefixMatch::Tables::Matcher> BuildMatcher(
     // across all dicts, which equals union semantics, and eliminates the
     // overhead of GroupMatcher dispatch and multiple traversals.
     if (CanFlattenAsUnion(dict)) {
-      std::unique_ptr<LeafMatcher> leaf(new LeafMatcher);
+      std::shared_ptr<LeafMatcher> leaf(new LeafMatcher);
       CollectAllLeafDicts(dict, leaf.get());
-      return std::move(leaf);
+      leaf->Finalize();
+      return leaf;
     }
 
-    std::unique_ptr<GroupMatcher> group(
+    std::shared_ptr<GroupMatcher> group(
         new GroupMatcher(dict->GetMatchPolicy()));
     for (const DictPtr& child : *dictGroupItems) {
-      group->AddChild(BuildMatcher(child));
+      group->AddChild(GetOrBuildMatcher(child));
     }
-    return std::move(group);
+    return group;
   }
 
-  std::unique_ptr<LeafMatcher> leaf(new LeafMatcher);
+  std::shared_ptr<LeafMatcher> leaf(new LeafMatcher);
   leaf->AddDict(dict);
-  return std::move(leaf);
+  leaf->Finalize();
+  return leaf;
 }
+
+// Builds or reuses a cached Matcher for any subtree (so configs like s2twp
+// share the flattened Union(STPhrases, STPhrases_GeneratedFromRegionalPhrases)
+// matcher between mmseg segmentation and conversion stage 0 instead of
+// building and storing two copies).
+std::shared_ptr<const PrefixMatch::Tables::Matcher> GetOrBuildMatcher(
+    const DictPtr& dict) {
+  static std::mutex matcherCacheMutex;
+  static std::unordered_map<std::string, std::vector<MatcherCacheEntry>>
+      matcherCache;
+
+  std::string cacheKey;
+  AppendDictCacheKey(dict, &cacheKey);
+  std::vector<std::weak_ptr<const Dict>> leafDicts;
+  CollectDictLeafs(dict, &leafDicts);
+
+  {
+    std::lock_guard<std::mutex> lock(matcherCacheMutex);
+    PruneExpiredCache(&matcherCache);
+    const auto cached = matcherCache.find(cacheKey);
+    if (cached != matcherCache.end()) {
+      for (const MatcherCacheEntry& entry : cached->second) {
+        if (SameDictList(entry.dicts, leafDicts)) {
+          if (auto existing = entry.value.lock()) {
+            return existing;
+          }
+        }
+      }
+    }
+  }
+
+  std::shared_ptr<const PrefixMatch::Tables::Matcher> built =
+      BuildMatcherUncached(dict);
+
+  std::lock_guard<std::mutex> lock(matcherCacheMutex);
+  PruneExpiredCache(&matcherCache);
+  std::vector<MatcherCacheEntry>& entries = matcherCache[cacheKey];
+  for (auto it = entries.begin(); it != entries.end();) {
+    if (HasExpiredEntry(*it)) {
+      it = entries.erase(it);
+    } else if (SameDictList(it->dicts, leafDicts)) {
+      if (auto existing = it->value.lock()) {
+        return existing;
+      }
+      it = entries.erase(it);
+    } else {
+      ++it;
+    }
+  }
+  MatcherCacheEntry entry;
+  entry.dicts = std::move(leafDicts);
+  entry.value = built;
+  entries.push_back(std::move(entry));
+  return built;
+}
+
+} // namespace
 
 PrefixMatch::PrefixMatch(const DictPtr& dict) {
   // Try to unwrap single dict group
@@ -462,12 +883,13 @@ PrefixMatch::PrefixMatch(const DictPtr& dict) {
 
   {
     std::lock_guard<std::mutex> lock(cacheMutex);
-    PruneExpiredPrefixMatchCache(&cache);
+    PruneExpiredCache(&cache);
     const auto cached = cache.find(cacheKey);
     if (cached != cache.end()) {
       for (const CacheEntry& entry : cached->second) {
-        if (entry.fastPath == fastPath && SameDicts(entry, leafDicts)) {
-          tables = entry.tables.lock();
+        if (entry.fastPath == fastPath &&
+            SameDictList(entry.dicts, leafDicts)) {
+          tables = entry.value.lock();
           if (tables != nullptr) {
             return;
           }
@@ -478,19 +900,23 @@ PrefixMatch::PrefixMatch(const DictPtr& dict) {
 
   std::shared_ptr<Tables> built(new Tables);
   if (!fastPath) {
-    built->matcher = BuildMatcher(tableDict);
+    built->matcher = GetOrBuildMatcher(tableDict);
+    built->skip.EnableCharLevel();
+    built->matcher->PopulateSkipTable(&built->skip);
+    built->skip.Finalize();
+  } else {
+    BuildSkipTable(tableDict, &built->skip);
   }
-  BuildSkipTable(tableDict, &built->skip);
 
   std::lock_guard<std::mutex> lock(cacheMutex);
-  PruneExpiredPrefixMatchCache(&cache);
+  PruneExpiredCache(&cache);
   std::vector<CacheEntry>& entries = cache[cacheKey];
   for (std::vector<CacheEntry>::iterator it = entries.begin();
        it != entries.end();) {
-    if (HasExpiredDict(*it)) {
+    if (HasExpiredEntry(*it)) {
       it = entries.erase(it);
-    } else if (it->fastPath == fastPath && SameDicts(*it, leafDicts)) {
-      tables = it->tables.lock();
+    } else if (it->fastPath == fastPath && SameDictList(it->dicts, leafDicts)) {
+      tables = it->value.lock();
       if (tables != nullptr) {
         return;
       }
@@ -502,7 +928,7 @@ PrefixMatch::PrefixMatch(const DictPtr& dict) {
   tables = built;
   CacheEntry entry;
   entry.dicts = std::move(leafDicts);
-  entry.tables = tables;
+  entry.value = tables;
   entry.fastPath = fastPath;
   entries.push_back(std::move(entry));
 }
@@ -511,29 +937,20 @@ PrefixMatch::~PrefixMatch() {}
 
 PrefixMatch::Match PrefixMatch::MatchPrefix(const char* word,
                                             size_t len) const {
-  if (singleDict != nullptr) {
-    struct MatchCache {
-      std::string key;
-      std::string value;
-    };
-    // key/value pointers are valid until the next MatchPrefix() call on this
-    // thread.
-    static thread_local MatchCache matchCache;
-    const PrefixMatchView pv = singleDict->MatchPrefixValue(word, len);
-    if (pv.matched) {
-      matchCache.key = std::string(pv.key);
-      matchCache.value = std::string(pv.value);
-      return Match{true, pv.keyLength, &matchCache.key, &matchCache.value};
-    }
+  const PrefixMatchView pv = MatchPrefixView(word, len);
+  if (!pv.matched) {
     return Match{false, 0, nullptr, nullptr};
   }
-
-  const Tables::Matcher::Candidate candidate =
-      tables->matcher->MatchPrefixCandidate(word, len);
-  if (candidate.hasValue) {
-    return Match{true, candidate.keyLength, candidate.key, candidate.value};
-  }
-  return Match{false, 0, nullptr, nullptr};
+  struct MatchCache {
+    std::string key;
+    std::string value;
+  };
+  // key/value pointers are valid until the next MatchPrefix() call on this
+  // thread.
+  static thread_local MatchCache matchCache;
+  matchCache.key.assign(pv.key.data(), pv.key.size());
+  matchCache.value.assign(pv.value.data(), pv.value.size());
+  return Match{true, pv.keyLength, &matchCache.key, &matchCache.value};
 }
 
 size_t PrefixMatch::SkipUnmatchable(const char* word, size_t len) const {
@@ -545,49 +962,14 @@ PrefixMatchView PrefixMatch::MatchPrefixView(const char* word,
   if (singleDict != nullptr) {
     return singleDict->MatchPrefixValue(word, len);
   }
-  const Tables::Matcher::Candidate candidate =
-      tables->matcher->MatchPrefixCandidate(word, len);
-  if (candidate.hasValue) {
-    return {true, candidate.keyLength,
-            std::string_view(*candidate.key),
-            std::string_view(*candidate.value)};
-  }
-  return {false, 0, std::string_view(), std::string_view()};
+  return tables->matcher->MatchPrefixView(word, len);
 }
 
 void PrefixMatch::AppendCacheKey(const DictPtr& dict, std::string* output) {
-  const std::list<DictPtr>* dictGroupItems = dict->GetDictGroupItems();
-  if (dictGroupItems != nullptr) {
-    output->push_back('[');
-    const DictGroupMatchPolicy matchPolicy = dict->GetMatchPolicy();
-    switch (matchPolicy) {
-    case DictGroupMatchPolicy::ShortCircuit:
-      output->append("short_circuit:");
-      break;
-    case DictGroupMatchPolicy::Union:
-      output->append("union:");
-      break;
-    }
-    for (const DictPtr& child : *dictGroupItems) {
-      AppendCacheKey(child, output);
-    }
-    output->push_back(']');
-    return;
-  }
-
-  const uintptr_t dictKey = reinterpret_cast<uintptr_t>(dict.get());
-  output->append(reinterpret_cast<const char*>(&dictKey), sizeof(dictKey));
-  output->push_back(';');
+  AppendDictCacheKey(dict, output);
 }
 
 void PrefixMatch::CollectLeafDicts(
     const DictPtr& dict, std::vector<std::weak_ptr<const Dict>>* output) {
-  const std::list<DictPtr>* dictGroupItems = dict->GetDictGroupItems();
-  if (dictGroupItems != nullptr) {
-    for (const DictPtr& child : *dictGroupItems) {
-      CollectLeafDicts(child, output);
-    }
-    return;
-  }
-  output->push_back(dict);
+  CollectDictLeafs(dict, output);
 }

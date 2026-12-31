@@ -291,6 +291,40 @@ bool MarisaDict::EnumerateKeys(
   return true;
 }
 
+bool MarisaDict::EnumerateDefaultEntries(
+    const std::function<void(std::string_view, std::string_view)>& cb) const {
+  if (lexiconReconstructed.load(std::memory_order_acquire) &&
+      lexicon != nullptr) {
+    for (const std::unique_ptr<DictEntry>& entry : *lexicon) {
+      cb(entry->KeyView(), entry->GetDefaultView());
+    }
+    return true;
+  }
+  const marisa::Trie* trie = internal->marisa.get();
+  if (trie == nullptr || valuesLexicon == nullptr) {
+    return false;
+  }
+  try {
+    marisa::Agent agent;
+    agent.set_query("");
+    while (trie->predictive_search(agent)) {
+      const size_t id = agent.key().id();
+      if (id >= valuesLexicon->Length()) {
+        return false;
+      }
+      const DictEntry* valueEntry = valuesLexicon->At(id);
+      const std::string_view key(agent.key().ptr(), agent.key().length());
+      const std::string_view value =
+          valueEntry->NumValues() > 0 ? valueEntry->GetDefaultView() : key;
+      cb(key, value);
+    }
+  } catch (const marisa::Exception&) {
+    // The trie has not been built or mapped yet.
+    return false;
+  }
+  return true;
+}
+
 PrefixMatchView MarisaDict::MatchPrefixValue(const char* word,
                                              size_t len) const {
   const marisa::Trie* trie = internal->marisa.get();

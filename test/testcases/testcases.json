@@ -2243,6 +2243,20 @@
       }
     },
     {
+      "id": "BYVoid_OpenCC_Issue_1313_astronomy_s2twp",
+      "input": "《天体运行论》 《天球运行论》 天体运行规律 天体运行轨道 运行程序 程序运行 卫星运行程序 执行判决",
+      "expected": {
+        "s2twp": "《天體運行論》 《天球運行論》 天體運行規律 天體運行軌道 執行程式 程序執行 衛星執行程式 執行判決"
+      }
+    },
+    {
+      "id": "BYVoid_OpenCC_Issue_1313_astronomy_tw2sp",
+      "input": "《天體運行論》 《天球運行論》 天體運行軌道 執行程式 執行判決",
+      "expected": {
+        "tw2sp": "《天体运行论》 《天球运行论》 天体运行轨道 运行程序 执行判决"
+      }
+    },
+    {
       "id": "BYVoid_OpenCC_Issue_1313_jincheng_not_generic_s2twp",
       "input": "历史进程 和平进程 进程间通信 子进程 守护进程 后台进程 进程管理",
       "expected": {

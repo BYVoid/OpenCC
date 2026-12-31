@@ -37,6 +37,11 @@ public:
   explicit PrefixMatch(const DictPtr& dict);
   ~PrefixMatch();
 
+  /**
+   * Matches the longest prefix of @p word and returns pointers into
+   * thread-local storage. Returned key/value pointers remain valid until the
+   * next MatchPrefix() call on the same thread.
+   */
   Match MatchPrefix(const char* word, size_t len) const;
 
   /**
@@ -44,11 +49,8 @@ public:
    * copying key or value into thread-local storage.
    *
    * Lifetime of the returned views:
-   *  - @b key: points into the caller's input buffer (fast-path singleDict,
-   *    where both MarisaDict and DartsDict return a slice of @p word) or into
-   *    PrefixMatch-owned table storage (table-path LeafMatcher).  Callers
-   *    must not assume one or the other; copy if the key needs to outlive the
-   *    current input position.
+   *  - @b key: points into the caller's input buffer (a slice of @p word);
+   *    copy if the key needs to outlive the current input position.
    *  - @b value: valid for the lifetime of the underlying dictionary
    *    (fast-path) or the lifetime of this PrefixMatch's tables (table-path).
    */

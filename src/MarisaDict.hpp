@@ -21,6 +21,7 @@
 #include <atomic>
 #include <functional>
 #include <mutex>
+#include <string_view>
 
 #include "Common.hpp"
 #include "SerializableDict.hpp"
@@ -64,6 +65,15 @@ public:
    * it across dictionary types dynamic_cast to MarisaDict.
    */
   bool EnumerateKeys(const std::function<void(const char*, size_t)>& cb) const;
+
+  /**
+   * Enumerates (key, default-value) pairs by walking the trie and reading
+   * valuesLexicon directly, avoiding lazy lexicon reconstruction. Returns
+   * false when the trie or values are unavailable. Non-virtual for the same
+   * ABI reason as EnumerateKeys().
+   */
+  bool EnumerateDefaultEntries(
+      const std::function<void(std::string_view, std::string_view)>& cb) const;
 
   virtual void SerializeToFile(FILE* fp) const override;
 

@@ -2593,6 +2593,13 @@
       }
     },
     {
+      "id": "BYVoid_OpenCC_s2t_phrase_must_not_cross_word_boundary_3",
+      "input": "相机制造商 显影后 最大曲线 最大曲率 构造曲线 最大采样 光采样 下采样 被复制 进行复制 更复杂 海洋面积 下拉面板 被发送 机制造成 被复原 海洋面包 拉面",
+      "expected": {
+        "s2t": "相機製造商 顯影後 最大曲線 最大曲率 構造曲線 最大採樣 光採樣 下採樣 被複製 進行複製 更複雜 海洋面積 下拉面板 被發送 機制造成 被複原 海洋麪包 拉麪"
+      }
+    },
+    {
       "id": "BYVoid_OpenCC_s2t_phrase_must_not_cross_word_boundary_2",
       "input": "不复制 下一游标 复制 游标",
       "expected": {

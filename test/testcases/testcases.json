@@ -8,6 +8,27 @@
       }
     },
     {
+      "id": "BYVoid_OpenCC_s2twp_it_access_phrases",
+      "input": "客户端密钥 个人访问令牌 R2 访问密钥 访问控制 自定义请求头",
+      "expected": {
+        "s2twp": "用戶端金鑰 個人存取權杖 R2 存取金鑰 存取控制 自訂請求標頭"
+      }
+    },
+    {
+      "id": "BYVoid_OpenCC_s2twp_it_ui_words",
+      "input": "切换到语义搜索 拖拽文件 各自定义 请求头像",
+      "expected": {
+        "s2twp": "切換到語意搜尋 拖曳檔案 各自定義 請求頭像"
+      }
+    },
+    {
+      "id": "BYVoid_OpenCC_tw2sp_it_access_phrases",
+      "input": "用戶端 存取權杖 請求標頭 SSL 憑證 雲端硬碟",
+      "expected": {
+        "tw2sp": "客户端 访问令牌 请求头 SSL 凭证 云端硬盘"
+      }
+    },
+    {
       "id": "case_002",
       "input": "潮濕灶台",
       "expected": {

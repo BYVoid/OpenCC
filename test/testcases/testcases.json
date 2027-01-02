@@ -29,6 +29,20 @@
       }
     },
     {
+      "id": "BYVoid_OpenCC_tw2sp_zidingding_guard",
+      "input": "各自訂定 親自訂購 自訂欄位",
+      "expected": {
+        "tw2sp": "各自订定 亲自订购 自订字段"
+      }
+    },
+    {
+      "id": "BYVoid_OpenCC_s2twp_duanwu_header_guard",
+      "input": "祝客户端午安康 Host请求头部",
+      "expected": {
+        "s2twp": "祝客戶端午安康 Host請求頭部"
+      }
+    },
+    {
       "id": "case_002",
       "input": "潮濕灶台",
       "expected": {
